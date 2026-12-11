@@ -56,3 +56,7 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@v5
+        env:
+          # Pages keeps one deployment per build version, and deploy-pages uses the commit as the version. A release
+          # redeploys a commit that is already live, so without the run number the new game would never go up.
+          GITHUB_SHA: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
