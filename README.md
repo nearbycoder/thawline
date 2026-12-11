@@ -45,7 +45,7 @@ It's inspired by other games about smashing millions of pixels. Its world, story
 | Constellation | Tab or U | Y | The star button |
 | Relics | T | View | The relic button |
 | Pause | Esc | Menu | The pause button |
-| Menus | Mouse, or arrow keys and Enter | D-pad or left stick, A to choose, B to go back | Tap |
+| Menus | Mouse (point and press Space, or click), or arrow keys and Enter | D-pad or left stick, A to choose, B to go back | Tap |
 
 On a controller the left stick moves a cursor, so you can also point at the buttons at the top of the screen and press A. The full list is under **Settings > Controls** in the game.
 

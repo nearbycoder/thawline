@@ -15,8 +15,8 @@ namespace Thawline.EditorTools
     /// </summary>
     public static class Builder
     {
-        public const string Version = "1.0.0";
-        public const int AndroidVersionCode = 1;
+        public const string Version = "1.0.1";
+        public const int AndroidVersionCode = 2;
         public const string BundleId = "com.nearbycoder.thawline";
         const string Scene = "Assets/Scenes/Thawline.unity";
 

@@ -136,6 +136,7 @@ namespace Thawline.UI
             public Label cost;
             public Vector2 pos;
             public Color color;
+            public int shake;    // bumped by each "can't buy" shake, so a newer one takes over
         }
 
         VisualElement detail;    // fixed description box at the bottom of tree panels
@@ -159,7 +160,7 @@ namespace Thawline.UI
             detailNode = null;
             bool pad = G.Input.LastDevice == Device.Gamepad;
             bool touch = G.Input.LastDevice == Device.Touch || Application.isMobilePlatform;
-            string how = pad ? "Move to a star to read it. (A) buys it." : touch ? "Tap a star to read it. Tap it again to buy it." : "Hover a star to read it. Click to buy it.";
+            string how = pad ? "Move to a star to read it. (A) buys it." : touch ? "Tap a star to read it. Tap it again to buy it." : "Hover a star to read it. Click it or press Space to buy it.";
             K.Text(detail, detailHint + "  " + how, "detail-hint");
             KeepFlash();
         }
@@ -295,7 +296,8 @@ namespace Thawline.UI
                     double cost = P.NodeCost(n);
                     K.SetText(nv.cost, n.tree == TreeKind.Dawn ? Fmt.N(cost) : cost.ToString());
                     K.Show(nv.cost, true);
-                    nv.cost.style.opacity = can ? 1f : 0.5f;
+                    // a dimmer ring and number when it's too expensive, but never a see-through badge
+                    nv.cost.EnableInClassList("node-cost-poor", !can);
                 }
                 else K.Show(nv.cost, false);
             }
@@ -338,10 +340,48 @@ namespace Thawline.UI
             else
             {
                 G.Audio.UI("error");
-                nv.btn.style.translate = new Translate(6, 0);
-                nv.btn.schedule.Execute(() => nv.btn.style.translate = new Translate(-6, 0)).StartingIn(50);
-                nv.btn.schedule.Execute(() => nv.btn.style.translate = StyleKeyword.Null).StartingIn(100);
+                Shake(nv);
+                int v = nv.shake;
+                nv.cost.AddToClassList("node-cost-deny");
+                nv.cost.schedule.Execute(() => { if (v == nv.shake) nv.cost.RemoveFromClassList("node-cost-deny"); }).StartingIn(600);
+                DetailFlash(WhyNot(n), Warn);
             }
+        }
+
+        /// <summary>
+        /// A quick side-to-side shake for a star that can't be bought. It moves the star's left edge: the star's translate
+        /// is what centers it on its spot, and overwriting it made the star jump away and back.
+        /// </summary>
+        static void Shake(NodeView nv)
+        {
+            int v = ++nv.shake;
+            float start = Time.unscaledTime;
+            bool done = false;
+            nv.btn.schedule.Execute(() =>
+            {
+                if (v != nv.shake) { done = true; return; }
+                float t = Mathf.Clamp01((Time.unscaledTime - start) / 0.32f);
+                nv.btn.style.left = nv.pos.x + 7f * Mathf.Sin(t * Mathf.PI * 6f) * (1f - t);
+                if (t >= 1f) done = true;
+            }).Every(16).Until(() => done);
+        }
+
+        /// <summary>Why a star can't be bought right now, in a few words.</summary>
+        string WhyNot(NodeDef n)
+        {
+            var P = G.P;
+            if (!P.NodeVisible(n)) return "Light the star before it first.";
+            if (P.Level(n) >= n.max) return $"{n.name} is already fully lit.";
+            if (!P.NodeAvailable(n))
+            {
+                if (n.tree == TreeKind.Dawn && !P.DawnFound) return "Find the Dawnstone first.";
+                return $"Raise {GameConfig.NodeById[n.parent].name} to level {n.parentLevel} first.";
+            }
+            double have = n.tree == TreeKind.Constellation ? P.Points : n.tree == TreeKind.Relic ? P.RelicPoints : P.Drops;
+            double need = System.Math.Ceiling(P.NodeCost(n) - have);
+            string unit = n.tree == TreeKind.Constellation ? (need == 1 ? "aurora shard" : "aurora shards")
+                : n.tree == TreeKind.Relic ? (need == 1 ? "relic point" : "relic points") : "drops";
+            return $"You need {Fmt.N(need)} more {unit}.";
         }
 
         void ShowTip(NodeView nv)

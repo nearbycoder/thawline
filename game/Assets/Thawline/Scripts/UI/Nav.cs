@@ -17,6 +17,8 @@ namespace Thawline.UI
 
         readonly List<VisualElement> navList = new List<VisualElement>();
         VisualElement padHover;
+        bool keyNav;            // focus last moved with the arrow keys or a gamepad, not by pointing with the mouse
+        Vector2 lastPointer;
 
         void InstallNav()
         {
@@ -262,6 +264,9 @@ namespace Thawline.UI
         /// <summary>Keep a gamepad or keyboard user from getting stranded with nothing focused inside a menu.</summary>
         void TickNav(Intent it)
         {
+            if (it.navKey || it.device == Device.Gamepad) keyNav = true;
+            else if ((it.pointer - lastPointer).sqrMagnitude > 4f) keyNav = false;
+            lastPointer = it.pointer;
             var scope = NavScope();
             if (scope == null)
             {
@@ -304,6 +309,34 @@ namespace Thawline.UI
             var a = ActionAncestor(PickAt(screen));
             if (a == null) return false;
             (a.userData as Action)?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// Space presses whatever the mouse cursor is on: a control in the open menu or, during play, a HUD button.
+        /// Someone moving through a menu with the arrow keys gets the focused control instead, like Enter.
+        /// Returns false when there was nothing to press, so Space can throw an ember instead.
+        /// </summary>
+        public bool SpacePress(Vector2 screen)
+        {
+            var scope = NavScope();
+            if (scope == null) return PadClick(screen);
+            var under = PickAt(screen);
+            var target = under != null && IsIn(under, scope) ? NavAncestor(under) : null;
+            if (target == null || !NavOk(target))
+            {
+                if (!keyNav) return false;
+                var f = FocusedElement();
+                target = f != null && IsIn(f, scope) ? NavAncestor(f) : null;
+                if (target == null || !NavOk(target)) return false;
+            }
+            if (target != FocusedElement()) target.Focus();
+            // the same event Enter sends, so every control reacts to Space exactly as it does to Enter
+            using (var e = NavigationSubmitEvent.GetPooled())
+            {
+                e.target = target;
+                target.SendEvent(e);
+            }
             return true;
         }
 

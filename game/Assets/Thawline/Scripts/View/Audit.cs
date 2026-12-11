@@ -287,6 +287,18 @@ namespace Thawline.View
             yield return WaitReal(0.1f);
         }
 
+        IEnumerator MoveMouseTo(VisualElement e)
+        {
+            if (e == null) yield break;
+            var pos = ScreenOf(e);
+            InputSystem.QueueStateEvent(vMouse, new MouseState { position = pos - new Vector2(4, 0), delta = new Vector2(-4, 0) });
+            yield return Frames(2);
+            InputSystem.QueueStateEvent(vMouse, new MouseState { position = pos, delta = new Vector2(4, 0) });
+            yield return Frames(3);
+            InputSystem.QueueStateEvent(vMouse, new MouseState { position = pos });
+            yield return Frames(2);
+        }
+
         int touchId = 1;
 
         IEnumerator TapAt(VisualElement e)
@@ -373,6 +385,12 @@ namespace Thawline.View
             yield return ClickAt(UI.CurrentPanel?.Q<Button>(className: "close-btn"));
             yield return WaitReal(0.2f);
             AuditTest("mouse: the X closes Settings", UI.PanelId == null, UI.PanelId ?? "none");
+            yield return MoveMouseTo(Find("Credits"));
+            yield return PressKey(Key.Space);
+            yield return WaitReal(0.2f);
+            AuditTest("keyboard: Space presses the button under the mouse", UI.CurrentModal != null);
+            yield return ClickAt(UI.CurrentModal?.Q<Button>("Close"));
+            yield return WaitReal(0.2f);
 
             // touch
             yield return TapAt(Find("Credits"));
@@ -492,6 +510,60 @@ namespace Thawline.View
             var sv = UI.CurrentPanel?.Q<ScrollView>();
             AuditTest("achievements scroll when they do not fit", sv != null);
             UI.CloseAll();
+            yield return WaitReal(0.2f);
+
+            // Space presses whatever the mouse points at
+            yield return MoveMouseTo(UI.Root.Q<Button>("stats"));
+            yield return PressKey(Key.Space);
+            yield return WaitReal(0.3f);
+            AuditTest("keyboard: Space on a HUD button presses it", UI.PanelId == "stats", UI.PanelId ?? "none");
+            UI.CloseAll();
+            yield return WaitReal(0.2f);
+            yield return PressKey(Key.Tab);
+            yield return WaitReal(0.3f);
+            var ready = UI.CurrentPanel?.Q<Button>(className: "node-ready");
+            var rdef = ready != null ? GameConfig.NodeById[ready.name] : null;
+            int rl = rdef != null ? P.Level(rdef) : -1;
+            yield return MoveMouseTo(ready);
+            yield return PressKey(Key.Space);
+            AuditTest("keyboard: Space buys the star under the mouse", rdef != null && P.Level(rdef) == rl + 1, rdef != null ? $"{rdef.id} level {rl} -> {P.Level(rdef)}" : "no star");
+
+            // a star you can't afford shakes in place and says what it needs
+            int pts = P.Points;
+            P.Points = 0;
+            P.Version++;
+            yield return WaitReal(0.3f);
+            Button poor = null;
+            UI.CurrentPanel?.Query<Button>(className: "node").ForEach(b =>
+            {
+                if (poor == null && !b.ClassListContains("node-unknown") && b.enabledInHierarchy && P.NodeAvailable(GameConfig.NodeById[b.name])) poor = b;
+            });
+            var pdef = poor != null ? GameConfig.NodeById[poor.name] : null;
+            int pl = pdef != null ? P.Level(pdef) : -1;
+            yield return MoveMouseTo(poor);
+            yield return WaitReal(0.25f);
+            Vector2 c0 = poor != null ? poor.worldBound.center : Vector2.zero;
+            float maxDx = 0f, maxDy = 0f;
+            InputSystem.QueueStateEvent(vKb, new KeyboardState(Key.Space));
+            float until = Time.unscaledTime + 0.5f;
+            for (int f = 0; Time.unscaledTime < until; f++)
+            {
+                yield return null;
+                if (f == 2) InputSystem.QueueStateEvent(vKb, new KeyboardState());
+                if (poor == null) continue;
+                var d = poor.worldBound.center - c0;
+                maxDx = Mathf.Max(maxDx, Mathf.Abs(d.x));
+                maxDy = Mathf.Max(maxDy, Mathf.Abs(d.y));
+            }
+            var flash = UI.CurrentPanel?.Q<Label>(className: "detail-flash");
+            AuditTest("a star you can't afford stays unbought", pdef != null && P.Level(pdef) == pl, pdef?.id ?? "no star");
+            AuditTest("it shakes in place instead of jumping away", poor != null && maxDx >= 2f && maxDx <= 9f && maxDy <= 1f, $"moved up to {maxDx:0.0} x {maxDy:0.0}");
+            AuditTest("and says what it needs", flash != null && flash.text.StartsWith("You need"), flash?.text ?? "no message");
+            P.Points = pts;
+            P.Version++;
+            yield return PressKey(Key.Tab);
+            yield return WaitReal(0.2f);
+            AuditTest("keyboard: Tab closes the Constellation", UI.PanelId == null);
 
             // touch
             yield return TapAt(UI.Root.Q<Button>("constellation"));

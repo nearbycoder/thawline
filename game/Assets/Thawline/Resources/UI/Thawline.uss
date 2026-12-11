@@ -203,7 +203,16 @@
 .node-pips { position: absolute; bottom: -14px; flex-direction: row; }
 .pip { width: 7px; height: 7px; margin: 0 1px; border-radius: 4px; background-color: rgba(120, 140, 170, 0.5); }
 .pip-on { background-color: rgb(255, 255, 255); }
-.node-cost { position: absolute; top: -12px; right: -12px; font-size: 15px; padding: 1px 5px; border-radius: 8px; background-color: rgb(40, 16, 46); border-width: 1px; border-color: rgb(255, 84, 232); color: rgb(255, 180, 245); }
+/* a star's price: a dark, solid disc, so the number reads over any star, link or sky */
+.node-cost {
+    position: absolute; top: -15px; right: -15px; min-width: 30px; height: 30px; padding: 0 7px; margin: 0; border-radius: 15px;
+    font-size: 18px; -unity-text-align: middle-center;
+    background-color: rgb(12, 5, 16); border-width: 2px; border-color: rgb(255, 84, 232); color: rgb(255, 230, 252);
+}
+/* too expensive for now: quieter, still easy to read */
+.node-cost-poor { border-color: rgb(132, 74, 126); color: rgb(208, 184, 205); }
+/* a click you can't afford flashes the price */
+.node-cost.node-cost-deny { border-color: rgb(255, 122, 92); color: rgb(255, 205, 190); }
 .branch-label { font-size: 17px; }
 /* the fixed description box at the bottom of every tree panel */
 .detail {
@@ -338,7 +347,7 @@
 .compact .detail-hint { font-size: 18px; }
 .compact .node { width: 56px; height: 56px; border-radius: 10px; }
 .compact .node-icon { width: 32px; height: 32px; }
-.compact .node-cost { top: -13px; right: -11px; font-size: 14px; }
+.compact .node-cost { top: -13px; right: -13px; min-width: 26px; height: 26px; border-radius: 13px; padding: 0 6px; font-size: 16px; }
 .compact .relic-body { margin-top: 8px; min-height: 0; }
 .compact .relic-gallery { margin-top: 6px; }
 .compact .tile { width: 52px; height: 52px; margin: 3px; }

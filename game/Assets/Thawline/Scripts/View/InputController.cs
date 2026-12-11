@@ -154,7 +154,16 @@ namespace Thawline.View
                 Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
                 for (int i = 0; i < digits.Length; i++) if (kb[digits[i]].wasPressedThisFrame) it.select = i;
 
-                if (kb.spaceKey.wasPressedThisFrame) it.quickThrow = true;
+                if (kb.spaceKey.wasPressedThisFrame)
+                {
+                    it.quickThrow = true;
+                    // Space acts at the mouse cursor, even on the frame the keyboard takes over from a gamepad
+                    if (mouse != null && LastDevice == Device.Mouse)
+                    {
+                        it.pointer = mouse.position.ReadValue();
+                        it.pointerOverUI = IsOverUI(it.pointer);
+                    }
+                }
                 if (kb.spaceKey.isPressed) it.quickHeld = true;
                 if (kb.rKey.wasPressedThisFrame && Mouse.current != null)
                 {

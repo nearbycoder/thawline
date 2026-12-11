@@ -668,6 +668,7 @@ namespace Thawline.UI
                     ("Relics", "T"),
                     ("Pause, back", "Esc"),
                     ("Menus", "Arrow keys and Enter"),
+                    ("Press a button", "Click it, or point and press Space"),
                     ("Fullscreen", "F11 or Alt+Enter"),
                     ("Screenshot", "F12"),
                 });

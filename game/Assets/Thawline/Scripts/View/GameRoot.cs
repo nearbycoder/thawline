@@ -352,6 +352,12 @@ namespace Thawline.View
 
             bool modal = UI.ModalOpen;
             if (it.back || it.pause) UI.HandleBack(it.pause);
+            // Space presses the menu control or HUD button under the mouse cursor, and only throws when there is none
+            if (it.quickThrow && Input.LastDevice == Device.Mouse && State != GameState.Loading && UI.SpacePress(it.pointer))
+            {
+                it.quickThrow = false;
+                it.quickHeld = false;
+            }
             if (State == GameState.Playing && !modal)
             {
                 if (it.constellation) UI.OpenConstellation();
