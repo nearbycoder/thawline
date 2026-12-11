@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#03050b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="description" content="Thaw twelve million blocks of ice with a handful of embers. Free and open source.">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <link rel="icon" href="TemplateData/favicon.png">
+  <link rel="apple-touch-icon" href="TemplateData/apple-touch-icon.png">
+  <style>
+    @font-face { font-family: "Oxanium"; src: url("TemplateData/Oxanium-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+    html, body { margin: 0; height: 100%; background: #03050b; overflow: hidden; overscroll-behavior: none; }
+    body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+    #unity-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #03050b; outline: none; touch-action: none; }
+    #loader {
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+      background: radial-gradient(ellipse 80% 60% at 50% 62%, #12224a 0%, #060b18 55%, #03050b 100%);
+      color: #9fe3ff; font: 600 18px/1.4 "Oxanium", system-ui, sans-serif; letter-spacing: 0.03em; text-align: center;
+      transition: opacity 0.7s ease; z-index: 2;
+    }
+    #loader.done { opacity: 0; pointer-events: none; }
+    #logo { width: min(620px, 82vw); height: auto; filter: drop-shadow(0 0 28px rgba(255, 150, 70, 0.25)); }
+    .bar { width: min(520px, 72vw); height: 8px; border-radius: 4px; background: rgba(150, 205, 255, 0.14); overflow: hidden; }
+    .fill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #ff7a2e, #ffd27a); box-shadow: 0 0 14px rgba(255, 150, 70, 0.6); transition: width 0.25s ease; }
+    #msg { min-height: 1.4em; opacity: 0.9; padding: 0 24px; }
+    #err { display: none; max-width: 640px; color: #ffb4a0; padding: 0 24px; }
+    #err a { color: #ffd27a; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loader">
+    <img id="logo" src="TemplateData/logo.png" alt="Thawline">
+    <div class="bar"><div class="fill" id="fill"></div></div>
+    <div id="msg">Freezing twelve million blocks of ice…</div>
+    <div id="err"></div>
+  </div>
+  <script>
+    (function () {
+      var canvas = document.getElementById("unity-canvas");
+      var loader = document.getElementById("loader");
+      var fill = document.getElementById("fill");
+      var msg = document.getElementById("msg");
+      var err = document.getElementById("err");
+      var mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+      var dpr = window.devicePixelRatio || 1;
+      var lines = ["Freezing twelve million blocks of ice…", "Hiding the Dawnstone…", "Burying twelve relics…", "Carving the old kingdom into the ice…", "Waking the embers…"];
+      var li = 0, tick = setInterval(function () { li = (li + 1) % lines.length; msg.textContent = lines[li]; }, 2200);
+
+      function fail(text) {
+        clearInterval(tick);
+        msg.style.display = "none";
+        err.style.display = "block";
+        err.innerHTML = text;
+      }
+
+      var config = {
+        arguments: [],
+        dataUrl: "Build/{{{ DATA_FILENAME }}}",
+        frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+        workerUrl: "Build/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+        codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        matchWebGLToCanvasSize: true,
+        autoSyncPersistentDataPath: true,  // saves land in IndexedDB as soon as they are written
+        // phones get fewer pixels so the ice stays smooth
+        devicePixelRatio: mobile ? Math.min(dpr, 1.5) : Math.min(dpr, 2),
+        showBanner: function (text, type) { if (type === "error") fail(text); },
+      };
+
+      if (!window.WebAssembly) { fail("This browser can't run the game. Try a recent Chrome, Edge, Firefox or Safari, or <a href=\"https://github.com/nearbycoder/thawline/releases/latest\">download it</a>."); return; }
+
+      var script = document.createElement("script");
+      script.src = "Build/{{{ LOADER_FILENAME }}}";
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (p) { fill.style.width = Math.round(100 * p) + "%"; })
+          .then(function (instance) {
+            window.unityInstance = instance;
+            clearInterval(tick);
+            fill.style.width = "100%";
+            loader.classList.add("done");
+            setTimeout(function () { loader.remove(); }, 800);
+            canvas.focus();
+          })
+          .catch(function (e) {
+            fail("The game couldn't start: " + String(e).replace(/</g, "&lt;") + "<br><br>Try reloading, or <a href=\"https://github.com/nearbycoder/thawline/releases/latest\">download it</a> for your computer or phone.");
+          });
+      };
+      script.onerror = function () { fail("The game files didn't load. Check your connection and reload the page."); };
+      document.body.appendChild(script);
+
+      // save when the tab is hidden or closed (the game also saves by itself every 45 seconds)
+      function saveNow() { if (window.unityInstance) { try { window.unityInstance.SendMessage("Thawline", "Save"); } catch (e) {} } }
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") saveNow(); });
+      window.addEventListener("pagehide", saveNow);
+
+      // keep keyboard focus on the game after clicks, and stop the page from scrolling or zooming on phones
+      canvas.addEventListener("pointerdown", function () { canvas.focus(); });
+      document.addEventListener("touchmove", function (e) { if (e.touches.length > 1 || e.target === canvas) e.preventDefault(); }, { passive: false });
+      document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+    })();
+  </script>
+</body>
+</html>

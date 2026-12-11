@@ -1,0 +1,43 @@
+# Unity
+game/[Ll]ibrary/
+game/[Ll]ibrary
+game/.utmp/
+game/[Tt]emp/
+game/[Oo]bj/
+game/[Bb]uild/
+game/[Bb]uilds/
+game/[Ll]ogs/
+game/[Uu]ser[Ss]ettings/
+game/[Mm]emoryCaptures/
+game/[Rr]ecordings/
+game/*.csproj
+game/*.sln
+game/*.slnx
+game/.vs/
+game/.idea/
+game/.vscode/
+game/*.pidb.meta
+game/*.pdb.meta
+game/*.mdb.meta
+game/sysinfo.txt
+game/crashlytics-build.properties
+# Local-only editor automation package (not redistributed)
+game/Packages/com.unity.pipeline/
+# Build outputs
+/builds/
+/dist/
+# The recorded soundtrack goes in the game, not in the repository (ElevenLabs allows it in the game but not as
+# separate files). tools/gen-audio.mjs --music records a new one.
+game/Assets/Thawline/Resources/Audio/music/
+game/Assets/Thawline/Resources/Audio/music.meta
+# The website gets these from the latest release
+site/play/
+site/media/trailer.mp4
+# Misc
+.DS_Store
+*.blend1
+*.blend@
+__pycache__/
+node_modules/
+.env
+*.key

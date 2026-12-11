@@ -1,0 +1,86 @@
+[
+  {
+    "id": "hearth",
+    "name": "The Sleeping Sun",
+    "cx": 1952,
+    "cy": 1952,
+    "radius": 224
+  },
+  {
+    "id": "harbor",
+    "name": "The Frozen Harbor",
+    "cx": 1952,
+    "cy": 862,
+    "radius": 442
+  },
+  {
+    "id": "observatory",
+    "name": "The Stargazer's Dome",
+    "cx": 2736,
+    "cy": 1112,
+    "radius": 464
+  },
+  {
+    "id": "castle",
+    "name": "Rimeholt Castle",
+    "cx": 3062,
+    "cy": 1934,
+    "radius": 458
+  },
+  {
+    "id": "whale",
+    "name": "The Whale's Rest",
+    "cx": 2766,
+    "cy": 2738,
+    "radius": 409
+  },
+  {
+    "id": "village",
+    "name": "Hollowfrost Village",
+    "cx": 1952,
+    "cy": 3048,
+    "radius": 431
+  },
+  {
+    "id": "viaduct",
+    "name": "The Frostline Viaduct",
+    "cx": 1120,
+    "cy": 2702,
+    "radius": 443
+  },
+  {
+    "id": "tree",
+    "name": "The Lantern Tree",
+    "cx": 852,
+    "cy": 1933,
+    "radius": 418
+  },
+  {
+    "id": "balloons",
+    "name": "The Balloon Peaks",
+    "cx": 1178,
+    "cy": 1122,
+    "radius": 481
+  },
+  {
+    "id": "grotto",
+    "name": "The Crystal Grotto",
+    "cx": 2447,
+    "cy": 1690,
+    "radius": 287
+  },
+  {
+    "id": "snowfolk",
+    "name": "The Snowfolk Glade",
+    "cx": 1766,
+    "cy": 2464,
+    "radius": 284
+  },
+  {
+    "id": "fountain",
+    "name": "The Frozen Fountain",
+    "cx": 1574,
+    "cy": 1532,
+    "radius": 253
+  }
+]

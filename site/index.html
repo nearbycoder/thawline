@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Thawline: twelve million blocks of ice, one sleeping sun</title>
+  <meta name="description" content="Throw glowing embers into twelve million blocks of pixel ice, watch them bounce and melt, and uncover a frozen kingdom. Free and open source for Windows, Mac, Linux, Android and your browser.">
+  <meta name="theme-color" content="#03050b">
+  <link rel="icon" href="img/favicon.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Thawline">
+  <meta property="og:description" content="Twelve million blocks of ice. One sleeping sun. Throw embers, melt everything, and bring back the dawn. Free to play.">
+  <meta property="og:image" content="https://nearbycoder.github.io/thawline/img/og.jpg">
+  <meta property="og:url" content="https://nearbycoder.github.io/thawline/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="fonts/Oxanium-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="fonts/Oxanium-ExtraBold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="topbar" id="top">
+    <a class="brand" href="#top" aria-label="Thawline, back to the top"><img src="img/logo.png" alt="Thawline" width="1240" height="231"></a>
+    <nav class="topnav" aria-label="Main">
+      <a href="#trailer">Trailer</a>
+      <a href="#embers">Embers</a>
+      <a href="#kingdom">The kingdom</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/nearbycoder/thawline">GitHub</a>
+    </nav>
+    <a class="btn btn-ember btn-small" href="play/">Play free</a>
+  </header>
+
+  <main id="main">
+    <!-- ======================================================== hero -->
+    <section class="hero" aria-labelledby="hero-title">
+      <video class="hero-video" autoplay muted loop playsinline preload="metadata" poster="media/06b_front.jpg" aria-hidden="true" data-lazy>
+        <source data-src="media/06b_front.mp4" type="video/mp4">
+      </video>
+      <div class="hero-shade"></div>
+      <div class="hero-inner">
+        <h1 id="hero-title" class="visually-hidden">Thawline</h1>
+        <img class="hero-logo" src="img/logo.png" alt="Thawline" width="1240" height="231">
+        <p class="tagline">Twelve million blocks of ice. One sleeping sun.</p>
+        <p class="lede">Throw glowing embers into an enormous sheet of pixel ice. Watch them bounce, melt and multiply, and uncover the frozen kingdom underneath.</p>
+        <div class="cta">
+          <a class="btn btn-ember btn-big" href="play/">Play in your browser</a>
+          <a class="btn btn-ice btn-big" href="#download" data-download-label>Download free</a>
+        </div>
+        <p class="platforms">Windows · Mac · Linux · Android · Web &nbsp;·&nbsp; Mouse, touch or controller</p>
+      </div>
+      <a class="scroll-hint" href="#trailer" aria-label="Scroll down"><span></span></a>
+    </section>
+
+    <!-- ======================================================== trailer -->
+    <section class="band" id="trailer" aria-labelledby="trailer-title">
+      <div class="wrap">
+        <p class="kicker">One winter, the sun went out</p>
+        <h2 id="trailer-title">Bring back the dawn</h2>
+        <div class="frame trailer-frame">
+          <video id="trailer-video" preload="none" playsinline poster="media/trailer.jpg">
+            <source src="media/trailer.mp4" type="video/mp4">
+          </video>
+          <button class="play-big" id="trailer-play" type="button" aria-label="Play the trailer, with sound"><span></span></button>
+        </div>
+        <p class="story">The kingdom froze beneath twelve million blocks of ice. Somewhere in the ice sleeps the Dawnstone. You have a handful of embers and all the time in the world.</p>
+      </div>
+    </section>
+
+    <!-- ======================================================== how it plays -->
+    <section class="band band-steps" aria-labelledby="loop-title">
+      <div class="wrap">
+        <p class="kicker">How it plays</p>
+        <h2 id="loop-title">Throw. Bounce. Melt.</h2>
+        <div class="steps">
+          <article class="step">
+            <div class="clip"><video muted loop playsinline preload="none" poster="media/03_first_throws.jpg" data-lazy><source data-src="media/03_first_throws.mp4" type="video/mp4"></video></div>
+            <h3><span class="num">1</span> Throw an ember</h3>
+            <p>Drag in the open water and let go. Your ember flies off and starts chewing through the ice.</p>
+          </article>
+          <article class="step">
+            <div class="clip"><video muted loop playsinline preload="none" poster="media/05b_front.jpg" data-lazy><source data-src="media/05b_front.mp4" type="video/mp4"></video></div>
+            <h3><span class="num">2</span> Watch it bounce</h3>
+            <p>Every block it melts pays out meltwater. Harder ice takes more heat, from soft Powder to Black Ice at the edge of the world.</p>
+          </article>
+          <article class="step">
+            <div class="clip"><video muted loop playsinline preload="none" poster="media/05_mid.jpg" data-lazy><source data-src="media/05_mid.mp4" type="video/mp4"></video></div>
+            <h3><span class="num">3</span> Melt everything</h3>
+            <p>Spend it on more embers and better ones, until hundreds of them are carving tunnels through the ice at once.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== embers -->
+    <section class="band band-embers" id="embers" aria-labelledby="embers-title">
+      <div class="wrap">
+        <p class="kicker">Seven kinds of heat</p>
+        <h2 id="embers-title">Every ember melts its own way</h2>
+        <ul class="embers">
+          <li style="--c:#ff8a3d"><i class="ico" style="--icon:url(img/icons/ember.png)"></i><h3>Ember</h3><p>A loyal coal. Bounces forever and breaks through soft ice.</p></li>
+          <li style="--c:#ffe25c"><i class="ico" style="--icon:url(img/icons/lance.png)"></i><h3>Lance</h3><p>A white-hot needle. Flies true along the four winds.</p></li>
+          <li style="--c:#6e96ff"><i class="ico" style="--icon:url(img/icons/arc.png)"></i><h3>Arc</h3><p>A crackling spark that hurls lightning at nearby ice.</p></li>
+          <li style="--c:#ff548c"><i class="ico" style="--icon:url(img/icons/comet.png)"></i><h3>Comet</h3><p>Blindingly fast. Scorches everything it brushes.</p></li>
+          <li style="--c:#6cff7a"><i class="ico" style="--icon:url(img/icons/brine.png)"></i><h3>Brine</h3><p>Salts the ice it touches. Salt keeps melting, and spreads.</p></li>
+          <li style="--c:#ff3e30"><i class="ico" style="--icon:url(img/icons/nova.png)"></i><h3>Nova</h3><p>A tiny sun. Bursts into a ball of heat on impact.</p></li>
+          <li style="--c:#7ff7ff"><i class="ico" style="--icon:url(img/icons/split.png)"></i><h3>Splinter</h3><p>Shatters into a spray of sparks every time it hits.</p></li>
+          <li class="special" style="--c:#aafff6"><i class="ico" style="--icon:url(img/icons/dowser.png)"></i><h3>Dowser</h3><p>Found in dowsing crystals. Burrows straight toward the nearest buried relic.</p></li>
+        </ul>
+        <div class="split">
+          <div class="clip wide"><video muted loop playsinline preload="none" poster="media/06_late.jpg" data-lazy><source data-src="media/06_late.mp4" type="video/mp4"></video></div>
+          <div class="split-text">
+            <h3>Mix them, then fuse them</h3>
+            <p>Lances bore straight lines for your Embers to widen. Brine leaves salt that keeps melting long after it has gone. Novas clear whole rooms. Later, Fusion grafts one ember's trait onto another, so your Comets can explode and your Embers can throw lightning.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== the kingdom (interactive) -->
+    <section class="band band-kingdom" id="kingdom" aria-labelledby="kingdom-title">
+      <div class="wrap">
+        <p class="kicker">What's under the ice</p>
+        <h2 id="kingdom-title">Uncover a frozen kingdom</h2>
+        <div class="kingdom">
+          <div class="melt-box">
+            <canvas id="melt" aria-label="A sheet of ice over a drawing of the frozen kingdom. Drag or tap to throw embers and melt it." role="img"></canvas>
+            <div class="melt-ui">
+              <span id="melt-pct">0% uncovered</span>
+              <button class="btn btn-ice btn-tiny" id="melt-reset" type="button">Freeze it again</button>
+            </div>
+            <p class="melt-tip" id="melt-tip">Drag or tap the ice to throw embers</p>
+          </div>
+          <div class="kingdom-text">
+            <p>Under the ice is a picture of the whole kingdom, drawn in lines of hard white ice that never melt. Your embers bounce off them, and every scene you clear tells a little more of the story.</p>
+            <ul class="vignettes">
+              <li>The Sleeping Sun</li><li>The Frozen Harbor</li><li>Rimeholt Castle</li><li>The Stargazer's Dome</li>
+              <li>The Whale's Rest</li><li>Hollowfrost Village</li><li>The Frostline Viaduct</li><li>The Lantern Tree</li>
+              <li>The Balloon Peaks</li><li>The Crystal Grotto</li><li>The Snowfolk Glade</li><li>The Frozen Fountain</li>
+            </ul>
+            <p class="small">Try it: this is a tiny version of the real thing, which has twelve million blocks.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== features -->
+    <section class="band band-features" aria-labelledby="features-title">
+      <div class="wrap">
+        <p class="kicker">The long thaw</p>
+        <h2 id="features-title">Relics, stars and a Heatwave</h2>
+        <div class="features">
+          <article class="feature">
+            <div class="clip"><video muted loop playsinline preload="none" poster="media/08_relic_card.jpg" data-lazy><source data-src="media/08_relic_card.mp4" type="video/mp4"></video></div>
+            <h3><i class="ico ico-small" style="--c:#ffd27a;--icon:url(img/icons/relic.png)"></i> Twelve lost relics</h3>
+            <p>A lighthouse lens, a castle bell clapper, a whale-song shell. Each one is buried somewhere in the kingdom with its own story, and each unlocks something new: a stream of embers, embers that come home on their own, and Fusion.</p>
+          </article>
+          <article class="feature">
+            <div class="clip"><video muted loop playsinline preload="none" poster="media/10_constellation.jpg" data-lazy><source data-src="media/10_constellation.mp4" type="video/mp4"></video></div>
+            <h3><i class="ico ico-small" style="--c:#ff54e8;--icon:url(img/icons/constellation.png)"></i> The Constellation</h3>
+            <p>230 aurora shards glow pink in the dark. Melt them to light 40 stars across eight branches: more heat, more speed, more bounce, and new embers.</p>
+          </article>
+          <article class="feature">
+            <div class="clip"><video muted loop playsinline preload="none" poster="media/07_heatwave.jpg" data-lazy><source data-src="media/07_heatwave.mp4" type="video/mp4"></video></div>
+            <h3><i class="ico ico-small" style="--c:#ff7a2e;--icon:url(img/icons/heatwave.png)"></i> Call a Heatwave</h3>
+            <p>Triple every ember's heat for twenty seconds. Then find the Dawnstone, open the Dawn tree, and go after every last flake.</p>
+          </article>
+        </div>
+        <ul class="facts">
+          <li><b>12,000,000</b><span>blocks of ice</span></li>
+          <li><b>10</b><span>grades, Powder to Black Ice</span></li>
+          <li><b>55</b><span>upgrades</span></li>
+          <li><b>28</b><span>achievements</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ======================================================== play -->
+    <section class="band band-play" id="play" aria-labelledby="play-title">
+      <div class="wrap">
+        <p class="kicker">No download needed</p>
+        <h2 id="play-title">Play it right here</h2>
+        <div class="frame play-frame" id="play-frame">
+          <img src="media/09_pullout.jpg" alt="" class="play-poster">
+          <button class="btn btn-ember btn-big play-start" id="play-start" type="button">Start the thaw</button>
+          <p class="play-note">Runs in Chrome, Edge, Firefox and Safari. Your progress saves in this browser.</p>
+        </div>
+        <p class="center small"><a href="play/">Open it full screen</a> · works with a mouse, a touch screen or a controller</p>
+      </div>
+    </section>
+
+    <!-- ======================================================== download -->
+    <section class="band band-download" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <p class="kicker">Free and open source</p>
+        <h2 id="download-title">Download Thawline</h2>
+        <div class="downloads">
+          <a class="dl" data-os="windows" href="https://github.com/nearbycoder/thawline/releases/latest/download/Thawline-Windows.zip">
+            <strong>Windows</strong><span>Windows 10 and 11, 64-bit</span><em>Thawline-Windows.zip</em>
+          </a>
+          <a class="dl" data-os="mac" href="https://github.com/nearbycoder/thawline/releases/latest/download/Thawline-Mac.dmg">
+            <strong>Mac</strong><span>Apple silicon and Intel</span><em>Thawline-Mac.dmg</em>
+          </a>
+          <a class="dl" data-os="linux" href="https://github.com/nearbycoder/thawline/releases/latest/download/Thawline-Linux.tar.gz">
+            <strong>Linux</strong><span>x86_64</span><em>Thawline-Linux.tar.gz</em>
+          </a>
+          <a class="dl" data-os="android" href="https://github.com/nearbycoder/thawline/releases/latest/download/Thawline-Android.apk">
+            <strong>Android</strong><span>Android 8 or newer</span><em>Thawline-Android.apk</em>
+          </a>
+          <a class="dl" data-os="web" href="play/">
+            <strong>Browser</strong><span>Nothing to install</span><em>Play now</em>
+          </a>
+          <div class="dl dl-soon" data-os="ios">
+            <strong>iPhone and iPad</strong><span>Coming to TestFlight</span><em>Play in Safari for now</em>
+          </div>
+        </div>
+        <details class="howto">
+          <summary>Opening it the first time</summary>
+          <ul>
+            <li><b>Windows:</b> unzip it and open <code>Thawline.exe</code>. If Windows warns you, choose <b>More info</b>, then <b>Run anyway</b>.</li>
+            <li><b>Mac:</b> open the disk image and drag Thawline to Applications. This build isn't notarized by Apple yet, so the first time you open it, go to <b>System Settings &gt; Privacy &amp; Security</b> and choose <b>Open Anyway</b>.</li>
+            <li><b>Linux:</b> unpack it and run <code>Thawline.x86_64</code>.</li>
+            <li><b>Android:</b> open <code>Thawline-Android.apk</code> on your phone or tablet. If Android asks, let your browser install apps.</li>
+          </ul>
+        </details>
+        <p class="center small">All versions and older releases are on <a href="https://github.com/nearbycoder/thawline/releases">GitHub</a>. The source is under the MIT license.</p>
+      </div>
+    </section>
+
+    <!-- ======================================================== controls -->
+    <section class="band band-controls" aria-labelledby="controls-title">
+      <div class="wrap">
+        <p class="kicker">Play your way</p>
+        <h2 id="controls-title">Mouse, touch or controller</h2>
+        <p class="center lede-small">The prompts follow whatever you touched last, and every menu works with all three. An Interface size setting makes everything bigger.</p>
+        <div class="controls">
+          <div class="ctl" data-dev="mouse">
+            <h3>Mouse and keyboard</h3>
+            <dl>
+              <dt>Throw</dt><dd>Drag in open water, release</dd>
+              <dt>Quick throw</dt><dd>Space</dd>
+              <dt>Pick an ember</dt><dd>1 to 9</dd>
+              <dt>Recall</dt><dd>Right-click or R</dd>
+              <dt>Look around</dt><dd>Right-drag or WASD</dd>
+              <dt>Zoom</dt><dd>Mouse wheel</dd>
+              <dt>Heatwave</dt><dd>H</dd>
+              <dt>Constellation</dt><dd>Tab</dd>
+            </dl>
+          </div>
+          <div class="ctl" data-dev="pad">
+            <h3>Controller</h3>
+            <dl>
+              <dt>Throw</dt><dd>Hold A, aim, release</dd>
+              <dt>Cursor</dt><dd>Left stick</dd>
+              <dt>Pick an ember</dt><dd>LB and RB</dd>
+              <dt>Recall</dt><dd>X</dd>
+              <dt>Look around</dt><dd>Right stick</dd>
+              <dt>Zoom</dt><dd>LT and RT</dd>
+              <dt>Heatwave</dt><dd>D-pad up</dd>
+              <dt>Constellation</dt><dd>Y</dd>
+            </dl>
+          </div>
+          <div class="ctl" data-dev="touch">
+            <h3>Touch</h3>
+            <dl>
+              <dt>Throw</dt><dd>Drag in open water, release</dd>
+              <dt>Pick an ember</dt><dd>Tap a slot</dd>
+              <dt>Recall</dt><dd>Tap Recall, then the map</dd>
+              <dt>Look around</dt><dd>Two fingers</dd>
+              <dt>Zoom</dt><dd>Pinch</dd>
+              <dt>Buy a star</dt><dd>Tap, then tap again</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== FAQ -->
+    <section class="band band-faq" id="faq" aria-labelledby="faq-title">
+      <div class="wrap narrow">
+        <p class="kicker">Questions</p>
+        <h2 id="faq-title">Before the sun comes up</h2>
+        <details><summary>Is it really free?</summary><p>Yes. There are no ads, no purchases and no accounts. The code is open source under the MIT license. If you enjoy it, you can <a href="https://buymeacoffee.com/nearbycoder">buy me a coffee</a>.</p></details>
+        <details><summary>Does it save?</summary><p>Yes, by itself: about once a minute while you play, and again when you leave. The downloaded game saves on your computer or phone, and the browser version saves in that browser.</p></details>
+        <details><summary>How long does it take?</summary><p>Your first relic turns up within the hour. Melting every last block of all twelve million is a much longer project, and the game is happy to run while you watch.</p></details>
+        <details><summary>Can I play with a controller?</summary><p>Yes, including in the browser. The left stick moves a cursor, A throws, and every menu works with the D-pad. Xbox, PlayStation and most other controllers work.</p></details>
+        <details><summary>My Mac says it can't open Thawline</summary><p>This build isn't notarized by Apple yet. Open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and choose <b>Open Anyway</b>. You only have to do it once. Or play it in your browser.</p></details>
+        <details><summary>How was it made?</summary><p>With Unity 6. The mural, icons and logo were modelled and drawn with Python scripts in Blender, and the music and sound effects were made with ElevenLabs. It was built in <a href="https://t3.codes">T3 Code</a>. Everything is on <a href="https://github.com/nearbycoder/thawline">GitHub</a>.</p></details>
+        <details><summary>Is it related to other pixel-smashing games?</summary><p>It's inspired by them, but its world, story, art, text, music and sound are all its own, and it has no connection to the makers of any other game.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <img src="img/logo.png" alt="Thawline" width="1240" height="231" class="footer-logo">
+    <p class="footer-cta"><a class="btn btn-ember" href="play/">Play free</a> <a class="btn btn-coffee" href="https://buymeacoffee.com/nearbycoder">Buy me a coffee</a></p>
+    <nav class="footer-links" aria-label="More">
+      <a href="https://github.com/nearbycoder/thawline">Source code</a>
+      <a href="https://github.com/nearbycoder/thawline/issues">Report a bug</a>
+      <a href="support/">Support</a>
+      <a href="privacy/">Privacy</a>
+    </nav>
+    <p class="small">Made with Unity, Blender and ElevenLabs. Created in <a href="https://t3.codes">T3 Code</a>.</p>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

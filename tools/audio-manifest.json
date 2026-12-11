@@ -1,0 +1,40 @@
+{
+  "_comment": "Every sound and music track in Thawline. Generated with ElevenLabs by tools/gen-audio.mjs into game/Assets/Thawline/Resources/Audio. Each SFX variant is saved as <name>_<n>.mp3; the game picks a random variant per play.",
+  "sfx": {
+    "melt_soft":     { "variants": 4, "dur": 0.5, "prompt": "A tiny crisp ice crack: a small cube of ice snapping and fizzing as it melts. Short, bright, close-up, clean, no reverb." },
+    "melt_hard":     { "variants": 3, "dur": 0.6, "prompt": "A sharp crystalline ice shatter with a glassy chime, very short and satisfying, close-up, no reverb." },
+    "melt_loop":     { "variants": 1, "dur": 6.0, "prompt": "Dense continuous crackling and fizzing of hundreds of small ice cubes melting at once, soft sizzling, even texture, seamless loop, no music." },
+    "throw":         { "variants": 3, "dur": 0.5, "prompt": "Soft warm whoosh of a small glowing ember being tossed through cold air, airy and quick." },
+    "bounce":        { "variants": 3, "dur": 0.5, "prompt": "A tiny glassy plink of a small hot ember bouncing off a block of ice, very short and delicate." },
+    "zap":           { "variants": 3, "dur": 0.6, "prompt": "A short crisp electric zap, a small arc of lightning crackling against ice." },
+    "nova":          { "variants": 3, "dur": 1.0, "prompt": "A small punchy fiery explosion that blasts ice shards outward, warm pop with glassy debris." },
+    "brine":         { "variants": 2, "dur": 1.0, "prompt": "Effervescent hissing of salt fizzing on ice, a gentle bubbly sizzle." },
+    "split":         { "variants": 2, "dur": 0.6, "prompt": "A bright burst of tinkling glass splinters scattering, sparkly and light." },
+    "comet":         { "variants": 2, "dur": 0.6, "prompt": "A fast high-pitched swoosh of a tiny comet streaking past." },
+    "lance":         { "variants": 2, "dur": 0.6, "prompt": "A sharp drilling zing, like a thin hot beam boring into ice, short and focused." },
+    "pickup_shard":  { "variants": 2, "dur": 1.2, "prompt": "A magical shimmering reward chime, aurora sparkle with a rising crystalline arpeggio, pleasant and bright." },
+    "pickup_crystal":{ "variants": 1, "dur": 1.0, "prompt": "A soft crystalline bell ping, gentle reward sound, cool and clear." },
+    "relic":         { "variants": 1, "dur": 3.5, "prompt": "Mystical discovery sting: warm choir swell with soft bells and a shimmering tail, wonder and awe, no drums." },
+    "dawn":          { "variants": 1, "dur": 6.0, "prompt": "Epic sunrise reveal: a glowing orchestral swell with bright bells and warm brass, triumphant and emotional, ending on a major chord." },
+    "upgrade":       { "variants": 2, "dur": 0.8, "prompt": "A satisfying magical power-up chime for buying an upgrade, warm and bright, short." },
+    "unlock":        { "variants": 1, "dur": 1.5, "prompt": "A warm fiery ignition whoosh followed by a sparkling chime, a new ability unlocked." },
+    "click":         { "variants": 2, "dur": 0.5, "prompt": "A soft glassy user interface click, short tap, clean, no reverb." },
+    "hover":         { "variants": 1, "dur": 0.5, "prompt": "A very soft subtle glassy tick for a menu hover, barely there." },
+    "open":          { "variants": 1, "dur": 0.6, "prompt": "A gentle icy whoosh for opening a menu panel, airy and soft." },
+    "close":         { "variants": 1, "dur": 0.5, "prompt": "A gentle soft reverse whoosh for closing a menu panel." },
+    "error":         { "variants": 1, "dur": 0.5, "prompt": "A soft muted low buzz meaning action denied, gentle, not harsh." },
+    "achievement":   { "variants": 1, "dur": 1.6, "prompt": "A bright sparkly achievement unlocked jingle with chimes, cheerful and short." },
+    "recall":        { "variants": 1, "dur": 1.0, "prompt": "A magical reverse whoosh like glowing embers being sucked back into a hand, swirling vacuum." },
+    "heatwave":      { "variants": 1, "dur": 2.0, "prompt": "A roaring wave of heat, rising fiery whoosh building into a warm rumble." },
+    "dowser":        { "variants": 1, "dur": 1.2, "prompt": "A mystical seeking hum with a rising tone and a magic compass ping." },
+    "seeker":        { "variants": 1, "dur": 1.2, "prompt": "A warm golden shimmering whoosh, like a tiny sun streaking through ice." },
+    "wind_loop":     { "variants": 1, "dur": 12.0, "prompt": "Cold arctic wind ambience, soft distant howling over an empty frozen landscape, calm, seamless loop, no music." }
+  },
+  "music": {
+    "title":   { "ms": 90000,  "prompt": "Ambient crystalline winter theme, slow and minimal, soft celesta and music-box melody over warm analog pads, hopeful and a little lonely, gentle, 75 BPM, instrumental." },
+    "frost":   { "ms": 150000, "prompt": "Chill downtempo electronic for focus: glassy plucked synths, soft warm sub bass, light brushed beat, icy shimmering textures, relaxed and cozy, 88 BPM, instrumental, seamless loop feel." },
+    "glacier": { "ms": 150000, "prompt": "Mellow synthwave with shimmering arpeggios and deep evolving pads, mysterious and full of wonder, steady soft groove, a sense of exploring deep ice caves, 92 BPM, instrumental." },
+    "aurora":  { "ms": 150000, "prompt": "Dreamy ethereal electronic: aurora-like evolving pads, gentle driving beat, rising sense of scale, epic yet calm, bright bell motifs, 96 BPM, instrumental." },
+    "dawn":    { "ms": 120000, "prompt": "Uplifting warm cinematic electronic sunrise: bright piano and soaring strings over a gentle beat, triumphant and emotional, the end of a long winter, 100 BPM, instrumental." }
+  }
+}

@@ -1,0 +1,58 @@
+# Publishes the website, with the web version of the game and the trailer from the releases.
+name: Publish the website
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/site.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  # A release runs on its tag, but only main may publish the website.
+  restart:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run site.yml -R "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Before the first release there is no web version yet, and the page still works without it.
+      - name: Add the game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download -p Thawline-Web.zip; then unzip -q Thawline-Web.zip -d site/play
+          else echo "::warning::No release has Thawline-Web.zip yet, so the site has no playable game."; fi
+      # The trailer lives in a release called "trailer", unless it is already in site/media.
+      - name: Add the trailer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/media
+          [ -f site/media/trailer.mp4 ] || gh release download trailer -p trailer.mp4 -D site/media || echo "No trailer yet. The page hides it."
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

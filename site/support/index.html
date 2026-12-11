@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support · Thawline</title>
+  <meta name="description" content="Help with Thawline: opening it, controls, where your progress is saved, and how to report a bug.">
+  <meta name="theme-color" content="#03050b">
+  <link rel="icon" href="../img/favicon.png">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <main class="page">
+    <a class="back" href="../">← Thawline</a>
+    <h1>Support</h1>
+    <p>Something not working? Look below first. If that doesn't help, <a href="https://github.com/nearbycoder/thawline/issues/new">open an issue on GitHub</a> and say what you were doing, what happened, and which device and system you were using.</p>
+
+    <h2>It won't open</h2>
+    <ul>
+      <li><b>Mac:</b> this build isn't notarized by Apple yet. Open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and choose <b>Open Anyway</b>. You only have to do it once.</li>
+      <li><b>Windows:</b> if SmartScreen stops it, choose <b>More info</b>, then <b>Run anyway</b>. Unzip the whole folder first; the game needs the files next to <code>Thawline.exe</code>.</li>
+      <li><b>Linux:</b> make it runnable with <code>chmod +x Thawline.x86_64</code>, then run it.</li>
+      <li><b>Android:</b> allow your browser or file manager to install apps when Android asks. Thawline needs Android 8 or newer.</li>
+      <li><b>Browser:</b> use a recent Chrome, Edge, Firefox or Safari. If it stops loading, reload the page.</li>
+    </ul>
+
+    <h2>Controls</h2>
+    <p>Everything is listed in the game under <b>Settings &gt; Controls</b>, for a mouse and keyboard, a touch screen and a controller. The game shows the buttons for whichever you touched last. If the text is too small, raise <b>Settings &gt; Interface size</b>.</p>
+
+    <h2>Where your progress is saved</h2>
+    <p>The game saves by itself about once a minute and when you leave. The save is a single file, <code>thawline.sav</code>:</p>
+    <ul>
+      <li><b>Windows:</b> <code>%USERPROFILE%\AppData\LocalLow\nearbycoder\Thawline</code></li>
+      <li><b>Mac:</b> <code>~/Library/Application Support/nearbycoder/Thawline</code></li>
+      <li><b>Linux:</b> <code>~/.config/unity3d/nearbycoder/Thawline</code></li>
+      <li><b>Browser:</b> in the browser's storage for this website, so it stays in the browser you played in.</li>
+    </ul>
+    <p>To start over, choose <b>New Thaw</b> on the title screen, or <b>Settings &gt; Reset all progress</b>.</p>
+
+    <h2>Everything else</h2>
+    <p>The <a href="../#faq">questions on the main page</a> cover the rest. Thawline is free and open source, and the code is on <a href="https://github.com/nearbycoder/thawline">GitHub</a>.</p>
+  </main>
+</body>
+</html>
