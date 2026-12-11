@@ -7,28 +7,46 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      restarted:
+        description: Set by the restart job. Leave it off.
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency: pages
 jobs:
-  # A release runs on its tag, but only main may publish the website.
+  # Pages publishes each commit once. Deploying a commit that is already live reports success and changes nothing,
+  # so a release (with a new game for /play/) or a run by hand (say, for a new trailer) would never reach the site.
+  # When main's last commit is already live, this adds an empty commit to main, then starts again from main, the only
+  # branch that may publish the website.
   restart:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.restarted)
     runs-on: ubuntu-latest
     permissions:
       actions: write
+      contents: write
+      deployments: read
     steps:
-      - run: gh workflow run site.yml -R "$GITHUB_REPOSITORY" --ref main
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
+          WHAT: ${{ github.event.release.name || 'the website' }}
+        run: |
+          repo=repos/$GITHUB_REPOSITORY
+          head=$(gh api "$repo/commits/main" --jq .sha)
+          if [ "$(gh api "$repo/deployments?environment=github-pages&sha=$head" --jq length)" != 0 ]; then
+            tree=$(gh api "$repo/git/commits/$head" --jq .tree.sha)
+            commit=$(gh api "$repo/git/commits" -f message="Publish $WHAT" -f tree="$tree" -f "parents[]=$head" --jq .sha)
+            gh api -X PATCH "$repo/git/refs/heads/main" -f sha="$commit" --silent
+            echo "Main's last commit is already live, so this added $commit to publish from."
+          fi
+          gh workflow run site.yml -R "$GITHUB_REPOSITORY" --ref main -f restarted=true
 
   build:
-    if: github.event_name != 'release'
+    if: github.event_name == 'push' || inputs.restarted
     runs-on: ubuntu-latest
-    outputs:
-      artifact: ${{ steps.upload.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@v7
       # Before the first release there is no web version yet, and the page still works without it.
@@ -45,14 +63,10 @@ jobs:
         run: |
           mkdir -p site/media
           [ -f site/media/trailer.mp4 ] || gh release download trailer -p trailer.mp4 -D site/media || echo "No trailer yet. The page hides it."
-      - id: upload
-        uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
-  # Pages keeps one deployment per build version, and actions/deploy-pages always uses the commit as the version.
-  # A release reruns this on a commit that is usually live already, and then deploy-pages reports success without
-  # publishing anything, so the new game never reaches /play/. This deploys the same way, with the run in the version.
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -61,26 +75,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT: ${{ needs.build.outputs.artifact }}
-          VERSION: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-        run: |
-          oidc=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
-          gh api "repos/$GITHUB_REPOSITORY/pages/deployments" -F artifact_id="$ARTIFACT" \
-            -f pages_build_version="$VERSION" -f oidc_token="$oidc" > "$RUNNER_TEMP/deployment.json"
-          id=$(jq -r '.id // empty' "$RUNNER_TEMP/deployment.json")
-          id=${id:-$VERSION}
-          echo "page_url=$(jq -r .page_url "$RUNNER_TEMP/deployment.json")" >> "$GITHUB_OUTPUT"
-          echo "Deploying $VERSION"
-          for _ in $(seq 120); do
-            sleep 5
-            status=$(gh api "repos/$GITHUB_REPOSITORY/pages/deployments/$id" --jq .status || echo unknown)
-            echo "$status"
-            case $status in
-              succeed) exit 0 ;;
-              deployment_failed | deployment_content_failed | deployment_cancelled | deployment_lost) exit 1 ;;
-            esac
-          done
-          echo "::error::The website didn't finish deploying in 10 minutes."
-          exit 1
+        uses: actions/deploy-pages@v5

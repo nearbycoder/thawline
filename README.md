@@ -114,7 +114,7 @@ bash tools/package.sh out
 | `Thawline-Web.zip` | `builds/webgl`, for the website |
 | `Thawline-iOS.zip` | The Xcode project in `builds/ios` |
 
-Upload them to a GitHub release and mark it as the latest. When you publish it, the website workflow puts the web version from `Thawline-Web.zip` at `/play/`. To show a trailer, put `trailer.mp4` in `site/media` or in a release called `trailer`.
+Upload them to a GitHub release and mark it as the latest. When you publish it, the website workflow puts the web version from `Thawline-Web.zip` at `/play/`. To show a trailer, put `trailer.mp4` in `site/media` or in a release called `trailer`, then run the workflow by hand. GitHub Pages publishes each commit only once, so when main's last commit is already on the website, the workflow adds an empty "Publish" commit to main to publish from.
 
 Raise `Version` and `AndroidVersionCode` in `game/Assets/Thawline/Editor/Builder.cs` for each release, so phones accept the new version as an update.
 
