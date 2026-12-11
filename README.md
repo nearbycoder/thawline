@@ -86,7 +86,7 @@ The player build takes a few options for testing. Automated runs are silent unle
 | `game/Assets/Thawline/Scripts/UI` | The menus and HUD, built in code with UI Toolkit, and the menu audit |
 | `game/Assets/Thawline/Resources/UI/Thawline.uss` | How the menus look |
 | `art/blender` | Scripts for the mural, icons, logo, app icon and key art |
-| `tools` | The ElevenLabs generator, the headless bot and the film script |
+| `tools` | The ElevenLabs generator, the headless bot, the film script and the release packer |
 | `macos` | Signing and the disk image for the Mac version |
 | `site` | The website |
 
@@ -98,18 +98,23 @@ Every version is built on a Mac with Unity, from the **Thawline > Build** menu o
 Unity -batchmode -quit -projectPath game -executeMethod Thawline.EditorTools.Builder.BuildAll -thawTargets mac,win,linux,android,ios,webgl
 ```
 
-The builds go to `builds/`. Upload these files to a GitHub release, using the names the website links to:
+The builds go to `builds/`. Pack them into the files the website links to:
 
-| File | From |
+```sh
+bash tools/package.sh out
+```
+
+| File | What it is |
 | --- | --- |
-| `Thawline-Mac.dmg` and `Thawline-Mac.zip` | `bash macos/release.sh builds/mac/Thawline.app out` (see below) |
-| `Thawline-Windows.zip` | Everything in `builds/windows` except the `DoNotShip` folders |
-| `Thawline-Linux.tar.gz` | Everything in `builds/linux` except the `DoNotShip` folders |
+| `Thawline-Mac.dmg` and `Thawline-Mac.zip` | The Mac app, from `macos/release.sh` (see below) |
+| `Thawline-Windows.zip` | `builds/windows` without the debug symbols |
+| `Thawline-Linux.tar.gz` | `builds/linux` in a `Thawline` folder |
+| `Thawline-x86_64.AppImage` | The same, as one file. Needs `mksquashfs` (`brew install squashfs`) |
 | `Thawline-Android.apk` | `builds/android/Thawline.apk` |
-| `Thawline-Web.zip` | Everything in `builds/webgl` |
+| `Thawline-Web.zip` | `builds/webgl`, for the website |
 | `Thawline-iOS.zip` | The Xcode project in `builds/ios` |
 
-When you publish the release, the website workflow puts the web version from `Thawline-Web.zip` at `/play/`. To show a trailer, put `trailer.mp4` in `site/media` or in a release called `trailer`.
+Upload them to a GitHub release and mark it as the latest. When you publish it, the website workflow puts the web version from `Thawline-Web.zip` at `/play/`. To show a trailer, put `trailer.mp4` in `site/media` or in a release called `trailer`.
 
 Raise `Version` and `AndroidVersionCode` in `game/Assets/Thawline/Editor/Builder.cs` for each release, so phones accept the new version as an update.
 
@@ -122,7 +127,7 @@ export MAC_SIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'
 bash macos/release.sh builds/mac/Thawline.app out --keychain-profile YOUR_PROFILE
 ```
 
-`--keychain-profile` is the Apple sign-in you saved with `xcrun notarytool store-credentials`. The disk image script needs [uv](https://docs.astral.sh/uv/), or a Python with `dmgbuild` and `Pillow`.
+`--keychain-profile` is the Apple sign-in you saved with `xcrun notarytool store-credentials`. `tools/package.sh` signs the same way when you set `MAC_SIGN_IDENTITY` and `MAC_KEYCHAIN_PROFILE`. The disk image script needs [uv](https://docs.astral.sh/uv/), or a Python with `dmgbuild` and `Pillow`.
 
 ### Android
 
