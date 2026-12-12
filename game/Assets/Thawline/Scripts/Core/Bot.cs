@@ -37,7 +37,7 @@ namespace Thawline
             P = sim.P;
             w = sim.World;
             rng = new Rng(seed);
-            sim.OnRelic += r => Mark($"relic {P.RelicsFound} ({w.RelicNames[r]})");
+            sim.OnRelic += r => Mark($"relic {P.RelicsFound} ({GameConfig.RelicNames[w.RelicAt(r)]}, {w.RelicNames[r]})");
             sim.OnDawn += () => Mark("DAWNSTONE");
             sim.OnComplete += () => Mark("COMPLETE");
             sim.OnFinale += () => Mark($"finale ({sim.IceLeft} cells left)");

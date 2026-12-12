@@ -74,6 +74,7 @@ The player build takes a few options for testing. Automated runs are silent unle
 | `-thawTour <dir>` | The bot plays for a while and saves screenshots and a pacing report |
 | `-thawUiAudit <dir>` | Opens every menu at six screen sizes, checks for text that overlaps, spills or can't be reached, and tests the keyboard, controller, mouse and touch |
 | `-thawFilm <dir>` | Records the website's clips frame by frame (`tools/film.sh` makes the videos) |
+| `-thawBench <file.sav>` | Continues a copy of that save while the bot plays, then writes `<file>.bench.txt` (frame times, the cost of each part of a frame, the autosave, garbage, particles) and `<file>.png`. Add `-thawBenchSeconds <n>` (default 30), `-thawBenchVsync` to measure at 60 fps instead of uncapped, and `-thawBenchAlloc` to count garbage per part instead of time |
 | `-thawSeed <n>` | The world seed for a new game |
 
 `tools/botsim` runs the same simulation and bot without Unity, much faster than real time, to check the pacing of a whole game (`zsh tools/botsim/build.sh`).

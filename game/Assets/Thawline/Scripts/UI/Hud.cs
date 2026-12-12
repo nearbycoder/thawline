@@ -22,10 +22,26 @@ namespace Thawline.UI
             public VisualElement root;
             public Label name, price, count;
             public VisualElement dropIcon;
+            // what the labels show now, so they are only reformatted when it changes
+            public double shownPrice = double.NaN;
+            public int shownHand = -1, shownWorld = -1, shownLeft = -1;
         }
+
+        // HUD numbers are formatted only when they change (the fast-moving ones at most 20 times a second), so a
+        // steady HUD makes no garbage strings
+        double shownDrops = double.NaN, shownRate = double.NaN;
+        long shownDestroyed = -1, shownTotal = -1; // the label also shows the world's total, which differs between seeds
+        int shownPoints = -1, shownRelicKey = int.MinValue;
+        readonly long[] radarShown = { -1, -1, -1, -1, -1, -1 };
+        float numT;
+        VisualElement captionFor;
+        bool captionPad;
 
         void BuildHud()
         {
+            shownDrops = shownRate = double.NaN; shownDestroyed = -1; shownTotal = -1; shownPoints = -1; shownRelicKey = int.MinValue;
+            for (int i = 0; i < radarShown.Length; i++) radarShown[i] = -1;
+            captionFor = null;
             var tl = topLeft = K.Div(hud, "hud-topleft col");
             var dr = K.Div(tl, "row");
             K.Icon(dr, "drop", new Color(0.55f, 0.88f, 1f), "icon").style.marginRight = 8;
@@ -122,8 +138,12 @@ namespace Thawline.UI
                 return;
             }
             bool pad = G.Input.LastDevice == Device.Gamepad;
-            string key = pad ? c[2] : c[1];
-            K.SetText(caption, key != null ? $"{c[0]}   <color=#8fa6c4>{key}</color>" : c[0]);
+            if (b != captionFor || pad != captionPad)
+            {
+                captionFor = b; captionPad = pad;
+                string key = pad ? c[2] : c[1];
+                K.SetText(caption, key != null ? $"{c[0]}   <color=#8fa6c4>{key}</color>" : c[0]);
+            }
             K.Show(caption, true);
             var r = b.ChangeCoordinatesTo(hud, b.contentRect);
             float W = hud.layout.width, w = caption.layout.width;
@@ -178,7 +198,7 @@ namespace Thawline.UI
                     e.style.top = center.y + d.y;
                     e.EnableInClassList("radar-here", onScreen);
                     radarArrow[shown].style.rotate = new Rotate(new Angle(onScreen ? 90f : Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, AngleUnit.Degree));
-                    K.SetText(radarCount[shown], Fmt.N(ic.cells));
+                    if (radarShown[shown] != ic.cells) { radarShown[shown] = ic.cells; K.SetText(radarCount[shown], Fmt.N(ic.cells)); }
                     K.Show(e, true);
                     shown++;
                 }
@@ -239,10 +259,27 @@ namespace Thawline.UI
             var W = G.World;
             if (P == null) return;
 
-            K.SetText(dropsLabel, Fmt.N(P.Drops));
-            K.SetText(rateLabel, "+" + Fmt.N(S.DropRate) + " / s");
-            progressFill.style.width = Length.Percent((float)(W.Progress * 100.0));
-            K.SetText(progressLabel, $"{Fmt.N(W.Destroyed)} / {Fmt.N(W.TotalDestructible)} melted  ·  {Fmt.Pct(W.Progress)}");
+            numT += dt;
+            bool tick = numT >= 0.05f;
+            if (tick) numT = 0f;
+            // spending shows at once; income ticks up at most 20 times a second
+            if (P.Drops != shownDrops && (tick || P.Drops < shownDrops || double.IsNaN(shownDrops)))
+            {
+                shownDrops = P.Drops;
+                K.SetText(dropsLabel, Fmt.N(P.Drops));
+            }
+            if (S.DropRate != shownRate)
+            {
+                shownRate = S.DropRate;
+                K.SetText(rateLabel, "+" + Fmt.N(S.DropRate) + " / s");
+            }
+            if (W.TotalDestructible != shownTotal || shownDestroyed < 0 || (W.Destroyed != shownDestroyed && tick))
+            {
+                shownTotal = W.TotalDestructible;
+                shownDestroyed = W.Destroyed;
+                progressFill.style.width = Length.Percent((float)(W.Progress * 100.0));
+                K.SetText(progressLabel, $"{Fmt.N(W.Destroyed)} / {Fmt.N(W.TotalDestructible)} melted  ·  {Fmt.Pct(W.Progress)}");
+            }
 
             int unlocked = P.UnlockedTypes;
             if (P.Version != slotsVersion && (unlocked != lastUnlocked || SlotsStale())) { RebuildSlots(); lastUnlocked = unlocked; }
@@ -253,28 +290,43 @@ namespace Thawline.UI
                 if (sv.slot < GameConfig.EmberTypes)
                 {
                     int t = sv.slot;
-                    bool hand = P.InHand[t] > 0;
+                    int inHand = P.InHand[t];
+                    bool hand = inHand > 0;
                     double price = P.Price(t);
-                    K.SetText(sv.price, hand ? $"{P.InHand[t]} in hand" : Fmt.N(price));
+                    if (hand)
+                    {
+                        if (sv.shownHand != inHand) { sv.shownHand = inHand; K.SetText(sv.price, $"{inHand} in hand"); }
+                    }
+                    else if (sv.shownHand != 0 || sv.shownPrice != price)
+                    {
+                        sv.shownHand = 0; sv.shownPrice = price;
+                        K.SetText(sv.price, Fmt.N(price));
+                    }
                     K.Show(sv.dropIcon, !hand);
                     bool poor = !hand && P.Drops < price;
                     if (poor != sv.price.ClassListContains("slot-poor")) sv.price.EnableInClassList("slot-poor", poor);
                     sv.price.EnableInClassList("slot-hand", hand);
-                    K.SetText(sv.count, S.InWorld[t] > 0 ? "×" + Fmt.N(S.InWorld[t]) : "");
-                    K.Show(sv.count, S.InWorld[t] > 0);
+                    int inWorld = S.InWorld[t];
+                    if (sv.shownWorld != inWorld) { sv.shownWorld = inWorld; K.SetText(sv.count, inWorld > 0 ? "×" + Fmt.N(inWorld) : ""); }
+                    K.Show(sv.count, inWorld > 0);
                 }
-                else if (sv.slot == 7) { K.SetText(sv.price, $"{P.Dowsers} left"); K.Show(sv.count, false); }
-                else { K.SetText(sv.price, $"{P.Seekers} left"); K.Show(sv.count, false); }
+                else
+                {
+                    int left = sv.slot == 7 ? P.Dowsers : P.Seekers;
+                    if (sv.shownLeft != left) { sv.shownLeft = left; K.SetText(sv.price, $"{left} left"); }
+                    K.Show(sv.count, false);
+                }
             }
 
             // top-right buttons
-            K.SetText(constBadge, P.Points.ToString());
+            if (P.Points != shownPoints) { shownPoints = P.Points; K.SetText(constBadge, P.Points.ToString()); }
             K.Show(constBadge, P.Points > 0);
             bool relicVisible = P.RelicsFound > 0 || P.CrystalsCollected > 0;
             K.Show(btnRelic, relicVisible);
-            K.SetText(relicBadge, P.RelicPoints.ToString());
-            K.Show(relicBadge, P.RelicPoints > 0 || (P.FusionSlots > P.FusedCount));
-            if (P.RelicPoints == 0 && P.FusionSlots > P.FusedCount) K.SetText(relicBadge, "!");
+            bool fuse = P.RelicPoints == 0 && P.FusionSlots > P.FusedCount;
+            int relicKey = fuse ? -1 : P.RelicPoints;
+            if (relicKey != shownRelicKey) { shownRelicKey = relicKey; K.SetText(relicBadge, fuse ? "!" : P.RelicPoints.ToString()); }
+            K.Show(relicBadge, P.RelicPoints > 0 || fuse);
             K.Show(btnDawn, P.DawnFound);
             bool dawnAffordable = false;
             if (P.DawnFound) foreach (var n in GameConfig.Nodes) if (n.tree == TreeKind.Dawn && P.CanBuy(n)) { dawnAffordable = true; break; }
@@ -338,8 +390,10 @@ namespace Thawline.UI
             K.SetText(speedLabel, G.SpeedMult > 1 ? $"x{G.SpeedMult:0} speed" : "");
             fpsFrames++;
             fpsT += Time.unscaledDeltaTime;
-            if (fpsT > 0.5f) { fps = fpsFrames / fpsT; fpsFrames = 0; fpsT = 0; }
-            K.SetText(fpsLabel, G.Settings.showFps ? $"{fps:0} fps · {S.Count} embers · {G.Fx.Count} fx" : "");
+            bool fpsNew = fpsT > 0.5f;
+            if (fpsNew) { fps = fpsFrames / fpsT; fpsFrames = 0; fpsT = 0; }
+            if (!G.Settings.showFps) K.SetText(fpsLabel, "");
+            else if (fpsNew || fpsLabel.text.Length == 0) K.SetText(fpsLabel, $"{fps:0} fps · {S.Count} embers · {G.Fx.Count} fx");
 
             TickHints(dt);
         }
@@ -401,11 +455,17 @@ namespace Thawline.UI
             else if (P.Has("recall") && P.Recalled == 0)
                 h = pad ? "Press (X) to recall embers near the cursor and throw them again for free." : touch ? "Tap Recall, then tap the map to gather nearby embers back into your hand." : "Right-click to recall nearby embers into your hand. Throwing them again is free.";
             else if (P.Dowsers > 0 && P.Stats[(int)EK.Dowser].thrown == 0)
-                h = pad ? "A dowsing crystal! Press D-pad down to pick the dowser, then throw it. It burrows toward the nearest relic." : "A dowsing crystal! Press 8 (or pick the Dowser slot) and throw it. It burrows toward the nearest relic.";
+                h = pad ? "A dowsing crystal! Press D-pad down to pick the dowser, then throw it. It burrows toward the nearest relic."
+                    : touch ? "A dowsing crystal! Tap the Dowser slot, then throw it. It burrows toward the nearest relic."
+                    : "A dowsing crystal! Press 8 (or pick the Dowser slot) and throw it. It burrows toward the nearest relic.";
             else if (P.Seekers > 0 && !P.DawnFound && P.Stats[(int)EK.Seeker].thrown == 0)
-                h = "A Dawnseeker! Pick it (9) and throw it. Its path curves toward the hidden Dawnstone.";
+                h = pad ? "A Dawnseeker! Pick it with LB or RB and throw it. Its path curves toward the hidden Dawnstone."
+                    : touch ? "A Dawnseeker! Tap its slot and throw it. Its path curves toward the hidden Dawnstone."
+                    : "A Dawnseeker! Press 9 (or pick its slot) and throw it. Its path curves toward the hidden Dawnstone.";
             else if (P.RelicPoints > 0 && P.RelicsFound <= 1 && currentPanel == null)
-                h = pad ? "You have a relic point. Press Select to open the Relics." : "You have a relic point. Press T or the key button to open the Relics.";
+                h = pad ? "You have a relic point. Press View (Select) to open the Relics."
+                    : touch ? "You have a relic point. Tap the key button to open the Relics."
+                    : "You have a relic point. Press T or the key button to open the Relics.";
             else if (G.Sim.IceClusters.Count > 0 && G.World.Progress > 0.97 && Seen("lastice") < 20)
             {
                 hintSeen["lastice"] = Seen("lastice") + dt;

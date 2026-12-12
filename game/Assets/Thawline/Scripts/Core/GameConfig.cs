@@ -119,6 +119,15 @@ namespace Thawline
             "Whale-Song Shell", "Engine Whistle", "Balloonist's Compass", "Mammoth Bead", "Snow Queen's Comb",
             "Ferryman's Coin", "The Keeper's Letter",
         };
+        /// <summary>The mural picture each relic is buried in (matched to the layout's names), so its story fits where it's found.</summary>
+        public static readonly string[] RelicHomes =
+        {
+            "The Frozen Harbor", "Rimeholt Castle", "Hollowfrost Village", "The Lantern Tree", "The Stargazer's Dome",
+            "The Whale's Rest", "The Frostline Viaduct", "The Balloon Peaks", "The Snowfolk Glade", "The Crystal Grotto",
+            "The Frozen Fountain", EdgeOfTheWorld,
+        };
+        /// <summary>Where a relic that has no mural picture of its own is buried: far out in the dark ice.</summary>
+        public const string EdgeOfTheWorld = "The Edge of the World";
 
         public static readonly string[] RelicLore =
         {

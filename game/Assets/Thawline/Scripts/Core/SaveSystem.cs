@@ -16,40 +16,79 @@ namespace Thawline
         public List<int> EmptyRuns = new List<int>();
         public List<int> DamagedIdx = new List<int>();
         public List<byte> DamagedHp = new List<byte>();
+        /// <summary>Where the camera was looking (zoom 0 when the save doesn't say).</summary>
+        public float ViewX, ViewY, ViewZoom;
     }
 
-    /// <summary>Compact binary save. The world is regenerated from its seed; only melted cells (RLE) and damaged HP are stored.</summary>
-    public static class SaveSystem
+    /// <summary>
+    /// Writes a save a slice at a time, so the autosave never stalls a frame: the header, progress and embers are
+    /// written when it starts, then Step() reads the world sixteen rows at a time. Cells that melt in rows it has
+    /// already read come back as ice when loaded, which costs a player a few cells at most.
+    /// </summary>
+    /// <summary>Buffers that one SaveWriter at a time can reuse, so regular autosaves make no garbage.</summary>
+    public sealed class SaveBuffers
     {
-        const uint Magic = 0x57414854; // "THAW"
-        const int Version = 3;
+        internal readonly MemoryStream Ms = new MemoryStream(1 << 18);
+        internal readonly List<uint> Runs = new List<uint>(1 << 14);
+        internal int[] Cols = new int[0];
+    }
 
-        static void WriteVar(BinaryWriter w, uint v)
-        {
-            while (v >= 0x80) { w.Write((byte)(v | 0x80)); v >>= 7; }
-            w.Write((byte)v);
-        }
+    public sealed class SaveWriter
+    {
+        readonly World world;
+        readonly MemoryStream ms;
+        readonly BinaryWriter w;
+        readonly List<uint> runs;
+        readonly int[] cols;
+        readonly int byN;
+        readonly Progress progress;
+        readonly int relics0, shards0, crystals0;
+        readonly bool dawn0;
+        readonly double completed0;
+        int phase, by, count, last, ri;
+        long countPos;
+        bool cur;      // runs start with "not empty"
+        uint run;
 
-        static uint ReadVar(BinaryReader r)
-        {
-            uint v = 0; int shift = 0;
-            while (true)
-            {
-                byte b = r.ReadByte();
-                v |= (uint)(b & 0x7F) << shift;
-                if ((b & 0x80) == 0) return v;
-                shift += 7;
-            }
-        }
+        public bool Done => phase == 3;
 
-        public static byte[] Serialize(uint seed, Simulation sim)
+        /// <summary>
+        /// The progress part of the save is taken when the writer starts, the world over the frames after. A relic,
+        /// the Dawnstone, a shard or a crystal found in between would be saved as melted but not as found, and could
+        /// never be found again; finishing the thaw in between would leave a melted world that never completes.
+        /// Those are rare, so a stale save is simply thrown away and started again.
+        /// </summary>
+        public bool Stale => progress.RelicsFound != relics0 || progress.DawnFound != dawn0 || progress.ShardsCollected != shards0
+            || progress.CrystalsCollected != crystals0 || progress.CompletedAt != completed0;
+
+        /// <param name="reuse">buffers to write into instead of new ones; a later writer given the same buffers overwrites this save</param>
+        public SaveWriter(uint seed, Simulation sim, float viewX = 0, float viewY = 0, float viewZoom = 0, SaveBuffers reuse = null)
         {
-            var world = sim.World;
+            world = sim.World;
             var p = sim.P;
-            using var ms = new MemoryStream(1 << 20);
-            using var w = new BinaryWriter(ms);
-            w.Write(Magic);
-            w.Write(Version);
+            progress = p;
+            relics0 = p.RelicsFound; shards0 = p.ShardsCollected; crystals0 = p.CrystalsCollected;
+            dawn0 = p.DawnFound; completed0 = p.CompletedAt;
+            if (reuse != null)
+            {
+                ms = reuse.Ms;
+                ms.Position = 0;
+                ms.SetLength(0);
+                runs = reuse.Runs;
+                runs.Clear();
+                if (reuse.Cols.Length < world.BlocksX) reuse.Cols = new int[world.BlocksX];
+                cols = reuse.Cols;
+            }
+            else
+            {
+                ms = new MemoryStream(1 << 18);
+                runs = new List<uint>(1 << 14);
+                cols = new int[world.BlocksX];
+            }
+            w = new BinaryWriter(ms);
+            byN = (world.H + World.BlockSize - 1) >> World.BlockShift;
+            w.Write(SaveSystem.Magic);
+            w.Write(SaveSystem.Version);
             w.Write(seed);
             w.Write(world.W);
 
@@ -73,6 +112,7 @@ namespace Thawline
 
             // sim
             w.Write(sim.Time); w.Write(sim.HeatwaveLeft); w.Write(sim.HeatwaveCd); w.Write(sim.RecallCd);
+            w.Write(viewX); w.Write(viewY); w.Write(viewZoom);
             int keep = 0;
             for (int i = 0; i < sim.Count; i++) if (sim.Embers[i].kind != (byte)EK.Spark && sim.Embers[i].kind != (byte)EK.Dowser) keep++;
             w.Write(keep);
@@ -83,45 +123,148 @@ namespace Thawline
                 w.Write((float)e.x); w.Write((float)e.y); w.Write((float)e.vx); w.Write((float)e.vy);
                 w.Write(e.kind); w.Write(e.owner); w.Write(e.fuel); w.Write(e.idleT);
             }
+        }
 
-            // world: runs of non-empty/empty
+        /// <summary>
+        /// Do up to this many pieces of work: a 16-row band of the world, or 8,192 run lengths. Returns true when the
+        /// save is complete.
+        /// </summary>
+        public bool Step(int pieces)
+        {
+            for (int n = 0; n < pieces && phase < 3; n++)
+            {
+                if (phase == 0)
+                {
+                    if (by < byN) { RunsBand(by++); continue; }
+                    runs.Add(run);
+                    w.Write(runs.Count);
+                    ri = 0;
+                    phase = 1;
+                }
+                else if (phase == 1)
+                {
+                    // a fragmented late-game world has hundreds of thousands of runs: write them a slice at a time too
+                    for (int stop = Math.Min(runs.Count, ri + 8192); ri < stop; ri++) SaveSystem.WriteVar(w, runs[ri]);
+                    if (ri < runs.Count) continue;
+                    countPos = ms.Position;
+                    w.Write(0);
+                    phase = 2; by = 0;
+                }
+                else
+                {
+                    if (by < byN) { DamageBand(by++); continue; }
+                    long end = ms.Position;
+                    ms.Position = countPos;
+                    w.Write(count);
+                    ms.Position = end;
+                    w.Flush();
+                    phase = 3;
+                }
+            }
+            return phase == 3;
+        }
+
+        public byte[] ToArray() => Done ? ms.ToArray() : null;
+
+        /// <summary>The finished save without a copy (valid until its buffers are reused).</summary>
+        public ArraySegment<byte> Bytes => Done ? new ArraySegment<byte>(ms.GetBuffer(), 0, (int)ms.Length) : default;
+
+        // Runs of non-empty/empty cells in row order. A 16-cell piece of a row inside a block that is all ice or
+        // all water counts whole, so only the blocks along the melt edge are read cell by cell.
+        void RunsBand(int band)
+        {
             var K = world.K;
-            bool cur = false; // runs start with "not empty"
-            uint run = 0;
-            var runs = new List<uint>(1 << 16);
-            for (int i = 0; i < K.Length; i++)
+            var open = world.BlockOpen;
+            int W = world.W, H = world.H, bxN = world.BlocksX;
+            const int Shift = World.BlockShift, Bs = World.BlockSize;
+            int y0 = band << Shift, y1 = Math.Min(H, y0 + Bs), bh = y1 - y0, brow = band * bxN;
+            for (int y = y0; y < y1; y++)
             {
-                bool empty = (K[i] & Cell.KindMask) == 0;
-                if (empty == cur) { run++; continue; }
-                runs.Add(run); cur = empty; run = 1;
+                int row = y * W;
+                for (int bx = 0; bx < bxN; bx++)
+                {
+                    int x0 = bx << Shift, seg = Math.Min(Bs, W - x0);
+                    int o = open[brow + bx];
+                    if (o == 0 || o == seg * bh)
+                    {
+                        bool empty = o != 0;
+                        if (empty == cur) run += (uint)seg;
+                        else { runs.Add(run); cur = empty; run = (uint)seg; }
+                        continue;
+                    }
+                    for (int i = row + x0, stop = i + seg; i < stop; i++)
+                    {
+                        bool empty = (K[i] & Cell.KindMask) == 0;
+                        if (empty == cur) { run++; continue; }
+                        runs.Add(run); cur = empty; run = 1;
+                    }
+                }
             }
-            runs.Add(run);
-            w.Write(runs.Count);
-            foreach (uint r in runs) WriteVar(w, r);
+        }
 
-            // damaged cells
+        // Damaged cells, in index order, read only from blocks that have taken damage.
+        void DamageBand(int band)
+        {
+            var K = world.K;
             var Hp = world.Hp;
-            int count = 0;
-            long countPos = ms.Position;
-            w.Write(0);
-            int last = 0;
-            for (int i = 0; i < K.Length; i++)
+            var hurt = world.BlockHurt;
+            var maxHp = World.MaxHpTable;
+            int W = world.W, H = world.H, bxN = world.BlocksX;
+            const int Shift = World.BlockShift, Bs = World.BlockSize;
+            int nc = 0, brow = band * bxN;
+            for (int bx = 0; bx < bxN; bx++) if (hurt[brow + bx]) cols[nc++] = bx;
+            if (nc == 0) return;
+            for (int y = band << Shift, y1 = Math.Min(H, y + Bs); y < y1; y++)
             {
-                int k = K[i] & Cell.KindMask;
-                if (k == 0 || !Cell.IsDestructible(k)) continue;
-                int max = World.MaxHpOf(k);
-                if (Hp[i] >= max) continue;
-                WriteVar(w, (uint)(i - last));
-                w.Write(Hp[i]);
-                last = i;
-                count++;
+                int row = y * W;
+                for (int c = 0; c < nc; c++)
+                {
+                    int x0 = cols[c] << Shift;
+                    for (int i = row + x0, stop = i + Math.Min(Bs, W - x0); i < stop; i++)
+                    {
+                        int max = maxHp[K[i] & Cell.KindMask];
+                        if (max == 0 || Hp[i] >= max) continue;
+                        SaveSystem.WriteVar(w, (uint)(i - last));
+                        w.Write(Hp[i]);
+                        last = i;
+                        count++;
+                    }
+                }
             }
-            long end = ms.Position;
-            ms.Position = countPos;
-            w.Write(count);
-            ms.Position = end;
-            w.Flush();
-            return ms.ToArray();
+        }
+    }
+
+    /// <summary>Compact binary save. The world is regenerated from its seed; only melted cells (RLE) and damaged HP are stored.</summary>
+    public static class SaveSystem
+    {
+        internal const uint Magic = 0x57414854; // "THAW"
+        /// <summary>4 added the camera. 3 still loads.</summary>
+        internal const int Version = 4;
+
+        internal static void WriteVar(BinaryWriter w, uint v)
+        {
+            while (v >= 0x80) { w.Write((byte)(v | 0x80)); v >>= 7; }
+            w.Write((byte)v);
+        }
+
+        static uint ReadVar(BinaryReader r)
+        {
+            uint v = 0; int shift = 0;
+            while (true)
+            {
+                byte b = r.ReadByte();
+                v |= (uint)(b & 0x7F) << shift;
+                if ((b & 0x80) == 0) return v;
+                shift += 7;
+            }
+        }
+
+        /// <summary>The whole save in one go (quitting, pausing, tools).</summary>
+        public static byte[] Serialize(uint seed, Simulation sim, float viewX = 0, float viewY = 0, float viewZoom = 0)
+        {
+            var sw = new SaveWriter(seed, sim, viewX, viewY, viewZoom);
+            sw.Step(int.MaxValue);
+            return sw.ToArray();
         }
 
         public static SaveData Parse(byte[] data)
@@ -130,7 +273,7 @@ namespace Thawline
             using var r = new BinaryReader(ms);
             if (r.ReadUInt32() != Magic) throw new InvalidDataException("not a Thawline save");
             int version = r.ReadInt32();
-            if (version != Version) throw new InvalidDataException("unsupported save version " + version);
+            if (version < 3 || version > Version) throw new InvalidDataException("unsupported save version " + version);
             var sd = new SaveData { Seed = r.ReadUInt32(), WorldSize = r.ReadInt32() };
             var p = sd.Progress = new Progress();
             p.Drops = r.ReadDouble(); p.DropsEarned = r.ReadDouble(); p.Points = r.ReadInt32(); p.PointsEarned = r.ReadInt32();
@@ -168,6 +311,7 @@ namespace Thawline
             p.Recompute();
 
             sd.Time = r.ReadDouble(); sd.HeatwaveLeft = r.ReadSingle(); sd.HeatwaveCd = r.ReadSingle(); sd.RecallCd = r.ReadSingle();
+            if (version >= 4) { sd.ViewX = r.ReadSingle(); sd.ViewY = r.ReadSingle(); sd.ViewZoom = r.ReadSingle(); }
             int ne = r.ReadInt32();
             for (int i = 0; i < ne; i++)
             {

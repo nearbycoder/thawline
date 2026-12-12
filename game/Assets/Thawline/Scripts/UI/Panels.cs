@@ -695,8 +695,9 @@ namespace Thawline.UI
             var P = G.P;
             bool got = r < P.RelicTaken.Length && P.RelicTaken[r];
             string where = r < G.World.RelicNames.Count ? G.World.RelicNames[r] : null;
-            if (got) DetailInfo("relic", Gold, GameConfig.RelicNames[r], GameConfig.RelicLore[r], where != null ? "Found near" : null, where, Gold);
-            else DetailInfo("lock", Muted, $"Relic {r + 1}: still in the ice", "Somewhere inside one of the mural's pictures. A dowser burrows straight toward the nearest one.");
+            int item = G.World.RelicAt(r);
+            if (got) DetailInfo("relic", Gold, GameConfig.RelicNames[item], GameConfig.RelicLore[item], where != null ? "Found near" : null, where, Gold);
+            else DetailInfo("lock", Muted, $"Relic {r + 1}: still in the ice", "Most are buried in the mural's pictures. A dowser burrows straight toward the nearest one.");
         }
 
         // ================================================================== dawn

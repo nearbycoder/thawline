@@ -109,7 +109,10 @@ namespace Thawline.View
             velocity = Vector2.zero;
         }
 
-        public void Shake(float amount) => shake = Mathf.Max(shake, amount);
+        /// <summary>1 normally; 0 when the player turned screen shake off.</summary>
+        public float ShakeScale = 1f;
+
+        public void Shake(float amount) => shake = Mathf.Max(shake, amount * ShakeScale);
 
         public void Tick(float dt)
         {

@@ -26,17 +26,29 @@ namespace Thawline
         public readonly int[] BlockIce;
         /// <summary>Open (melted) cells in each block.</summary>
         public readonly int[] BlockOpen;
+        /// <summary>Blocks that may hold ice with less than full HP (saving only looks at these).</summary>
+        public readonly bool[] BlockHurt;
+        /// <summary>Full HP of each kind; 0 for kinds that can't melt.</summary>
+        public static readonly byte[] MaxHpTable = BuildMaxHpTable();
 
         public const int ChunkShift = 6;
         public const int ChunkSize = 1 << ChunkShift;
         public readonly int ChunksX, ChunksY;
         readonly bool[] dirty;
         readonly int[] dirtyList;
+        /// <summary>The changed rectangle inside each dirty chunk, chunk-local and inclusive: x0 | x1 &lt;&lt; 8 | y0 &lt;&lt; 16 | y1 &lt;&lt; 24.</summary>
+        readonly int[] dirtyRect;
+        const int FullRect = (ChunkSize - 1) << 8 | (ChunkSize - 1) << 24;
         int dirtyCount;
 
         // Specials
         public readonly List<int> Relics = new List<int>();       // cell indices of the twelve relics (in order)
         public readonly List<string> RelicNames = new List<string>();
+        /// <summary>Which relic (index into GameConfig.RelicNames) lies in each relic slot.</summary>
+        public readonly List<int> RelicItem = new List<int>();
+
+        /// <summary>The relic in a slot, for its name and story.</summary>
+        public int RelicAt(int slot) => slot >= 0 && slot < RelicItem.Count ? RelicItem[slot] : slot;
         public int DawnCell = -1;
         public readonly List<int> ShardCells = new List<int>();
         public readonly List<int> CrystalCells = new List<int>();
@@ -53,9 +65,11 @@ namespace Thawline
             ChunksX = (W + ChunkSize - 1) >> ChunkShift;
             ChunksY = (H + ChunkSize - 1) >> ChunkShift;
             dirty = new bool[ChunksX * ChunksY];
+            dirtyRect = new int[ChunksX * ChunksY];
             BlocksX = (W + BlockSize - 1) >> BlockShift;
             BlockIce = new int[BlocksX * BlocksX];
             BlockOpen = new int[BlocksX * BlocksX];
+            BlockHurt = new bool[BlocksX * BlocksX];
             dirtyList = new int[ChunksX * ChunksY];
         }
 
@@ -84,29 +98,52 @@ namespace Thawline
             return 0;
         }
 
+        static byte[] BuildMaxHpTable()
+        {
+            var t = new byte[Cell.KindMask + 1];
+            for (int k = 0; k < t.Length; k++) if (Cell.IsDestructible(k)) t[k] = (byte)MaxHpOf(k);
+            return t;
+        }
+
         // ---------------- dirty chunks ----------------
         public void MarkDirty(int x, int y)
         {
             int c = (y >> ChunkShift) * ChunksX + (x >> ChunkShift);
-            if (!dirty[c]) { dirty[c] = true; dirtyList[dirtyCount++] = c; }
+            int lx = x & (ChunkSize - 1), ly = y & (ChunkSize - 1);
+            if (!dirty[c])
+            {
+                dirty[c] = true;
+                dirtyList[dirtyCount++] = c;
+                dirtyRect[c] = lx | lx << 8 | ly << 16 | ly << 24;
+                return;
+            }
+            int r = dirtyRect[c];
+            int x0 = r & 255, x1 = (r >> 8) & 255, y0 = (r >> 16) & 255, y1 = (r >> 24) & 255;
+            if (lx < x0) x0 = lx; else if (lx > x1) x1 = lx;
+            if (ly < y0) y0 = ly; else if (ly > y1) y1 = ly;
+            dirtyRect[c] = x0 | x1 << 8 | y0 << 16 | y1 << 24;
         }
 
         public void MarkAllDirty()
         {
             dirtyCount = 0;
-            for (int c = 0; c < dirty.Length; c++) { dirty[c] = true; dirtyList[dirtyCount++] = c; }
+            for (int c = 0; c < dirty.Length; c++) { dirty[c] = true; dirtyList[dirtyCount++] = c; dirtyRect[c] = FullRect; }
         }
 
         public int DirtyCount => dirtyCount;
 
         /// <summary>Pops up to max dirty chunk ids into the buffer; returns how many.</summary>
-        public int PopDirty(int[] buffer, int max)
+        public int PopDirty(int[] buffer, int max) => PopDirty(buffer, null, max);
+
+        /// <summary>Pops up to max dirty chunk ids, and the changed rectangle inside each (see dirtyRect) when rects is given.</summary>
+        public int PopDirty(int[] buffer, int[] rects, int max)
         {
             int n = Math.Min(max, dirtyCount);
             for (int i = 0; i < n; i++)
             {
                 int c = dirtyList[dirtyCount - 1 - i];
                 buffer[i] = c;
+                if (rects != null) rects[i] = dirtyRect[c];
                 dirty[c] = false;
             }
             dirtyCount -= n;
@@ -125,6 +162,7 @@ namespace Thawline
             if (dmg < hp)
             {
                 Hp[i] = (byte)(hp - dmg);
+                BlockHurt[(y >> BlockShift) * BlocksX + (x >> BlockShift)] = true;
                 MarkDirty(x, y);
                 return dmg;
             }
@@ -139,7 +177,7 @@ namespace Thawline
             Hp[i] = 0;
             Destroyed++;
             int b = (y >> BlockShift) * BlocksX + (x >> BlockShift);
-            BlockIce[b]--;
+            if (--BlockIce[b] == 0) BlockHurt[b] = false;
             BlockOpen[b]++;
             MarkDirty(x, y);
             RevealAround(x, y);
@@ -209,11 +247,13 @@ namespace Thawline
             }
         }
 
-        /// <summary>After loading or generating, recount the ice and open water in every block.</summary>
+        /// <summary>After loading or generating, recount the ice and open water in every block, and find damaged ice.</summary>
         public void RebuildBlocks()
         {
             Array.Clear(BlockIce, 0, BlockIce.Length);
             Array.Clear(BlockOpen, 0, BlockOpen.Length);
+            Array.Clear(BlockHurt, 0, BlockHurt.Length);
+            var maxHp = MaxHpTable;
             for (int y = 0; y < H; y++)
             {
                 int row = y * W, brow = (y >> BlockShift) * BlocksX;
@@ -221,7 +261,11 @@ namespace Thawline
                 {
                     int k = K[row + x] & Cell.KindMask;
                     if (k == 0) BlockOpen[brow + (x >> BlockShift)]++;
-                    else if (Cell.IsDestructible(k)) BlockIce[brow + (x >> BlockShift)]++;
+                    else if (maxHp[k] != 0)
+                    {
+                        BlockIce[brow + (x >> BlockShift)]++;
+                        if (Hp[row + x] < maxHp[k]) BlockHurt[brow + (x >> BlockShift)] = true;
+                    }
                 }
             }
         }
@@ -229,9 +273,32 @@ namespace Thawline
         public bool IsRevealed(int i) => (K[i] & Cell.Revealed) != 0;
 
         /// <summary>Display code for the GPU texture (red) and HP fraction (green).</summary>
-        public void Encode(int i, out byte code, out byte hpFrac)
+        public void Encode(int i, out byte code, out byte hpFrac) => EncodeCell(K[i], Hp[i], out code, out hpFrac);
+
+        /// <summary>
+        /// Lookup tables for the renderer: code = CodeLut[k], hpFrac = HpLut[(k &amp; KindMask) &lt;&lt; 8 | hp].
+        /// Built from EncodeCell, so they give exactly the same bytes.
+        /// </summary>
+        public static readonly byte[] CodeLut = BuildCodeLut();
+        public static readonly byte[] HpLut = BuildHpLut();
+
+        static byte[] BuildCodeLut()
         {
-            byte k = K[i];
+            var t = new byte[256];
+            for (int k = 0; k < 256; k++) { EncodeCell((byte)k, 0, out t[k], out _); }
+            return t;
+        }
+
+        static byte[] BuildHpLut()
+        {
+            var t = new byte[(Cell.KindMask + 1) << 8];
+            for (int kind = 0; kind <= Cell.KindMask; kind++)
+                for (int hp = 0; hp < 256; hp++) EncodeCell((byte)kind, (byte)hp, out _, out t[(kind << 8) | hp]);
+            return t;
+        }
+
+        public static void EncodeCell(byte k, byte hp, out byte code, out byte hpFrac)
+        {
             int kind = k & Cell.KindMask;
             hpFrac = 255;
             if (kind == 0) { code = Disp.Water; return; }
@@ -249,7 +316,7 @@ namespace Thawline
                     break;
             }
             int max = MaxHpOf(kind);
-            if (max > 0) hpFrac = (byte)(Hp[i] * 255 / max);
+            if (max > 0) hpFrac = (byte)(hp * 255 / max);
             if ((k & Cell.Salted) != 0 && rev) code |= Disp.SaltBit;
         }
     }

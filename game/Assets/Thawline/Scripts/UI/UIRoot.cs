@@ -413,8 +413,9 @@ namespace Thawline.UI
         // ================================================================== events
         public void OnRelicFound(int r)
         {
-            string name = r < GameConfig.RelicNames.Length ? GameConfig.RelicNames[r] : "A relic";
-            string lore = r < GameConfig.RelicLore.Length ? GameConfig.RelicLore[r] : "";
+            int item = G.World.RelicAt(r);
+            string name = item < GameConfig.RelicNames.Length ? GameConfig.RelicNames[item] : "A relic";
+            string lore = item < GameConfig.RelicLore.Length ? GameConfig.RelicLore[item] : "";
             string where = r < G.World.RelicNames.Count ? G.World.RelicNames[r] : "";
             G.Post.Flash(0.6f);
             G.Cam.Shake(0.5f);
@@ -598,6 +599,7 @@ namespace Thawline.UI
                 st.Changed = i => { s.uiScale = UiScaleValues[i]; ApplyUiScale(); };
                 row.Add(st);
                 SwitchRow(box, "Bloom glow", null, s.bloom, v => { s.bloom = v; G.ApplySettings(); });
+                SwitchRow(box, "Screen flashes and shake", "For relics, the Dawnstone and Heatwave", s.flashes, v => { s.flashes = v; G.ApplySettings(); });
                 SwitchRow(box, "Tutorial hints", null, s.hints, v => s.hints = v);
                 SwitchRow(box, "Stream buys embers", "When your hand is empty, Ember Stream spends drops", s.streamBuy, v => s.streamBuy = v);
                 SwitchRow(box, "Show FPS", null, s.showFps, v => s.showFps = v);

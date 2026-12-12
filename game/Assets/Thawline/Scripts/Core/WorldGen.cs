@@ -21,8 +21,10 @@ namespace Thawline
             return w;
         }
 
+        /// <param name="finish">rebuild the reveal flags and block counts at the end; a caller that applies a save
+        /// next can skip it, because applying the save rebuilds them anyway</param>
         public static IEnumerable<float> Steps(int size, float radius, uint seed, byte[] mural, int muralSize,
-            IList<RelicAnchor> anchors, Action<World> done)
+            IList<RelicAnchor> anchors, Action<World> done, bool finish = true)
         {
             var w = new World(size, radius);
             var K = w.K;
@@ -44,10 +46,12 @@ namespace Thawline
             yield return 0.05f;
 
             // ---- base fill ----
+            // Rows are independent, so they fill on worker threads where the platform has them (the web build has
+            // none). Every cell is computed exactly as before, so a seed still makes the same world.
             float r2max = radius * radius;
             float invR = 1f / radius;
             float pocket = GameConfig.StartPocket;
-            for (int y = 0; y < H; y++)
+            void FillRow(int y)
             {
                 int row = y * W;
                 float dy = y + 0.5f - cy;
@@ -81,7 +85,16 @@ namespace Thawline
                     if (tier > Cell.TierMax) tier = Cell.TierMax;
                     K[row + x] = (byte)tier;
                 }
-                if ((y & 255) == 0) yield return 0.05f + 0.35f * y / H;
+            }
+            for (int y0 = 0; y0 < H; y0 += 256)
+            {
+                int y1 = Math.Min(H, y0 + 256);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                for (int y = y0; y < y1; y++) FillRow(y);
+#else
+                System.Threading.Tasks.Parallel.For(y0, y1, FillRow);
+#endif
+                yield return 0.05f + 0.35f * y1 / H;
             }
 
             // ---- mural rimestone ----
@@ -128,8 +141,11 @@ namespace Thawline
             w.RimeCells = rime;
             yield return 0.9f;
 
-            w.RebuildReveal();
-            w.RebuildBlocks();
+            if (finish)
+            {
+                w.RebuildReveal();
+                w.RebuildBlocks();
+            }
             yield return 1f;
             done?.Invoke(w);
         }
@@ -341,7 +357,7 @@ namespace Thawline
             {
                 float a = i * 2.39996f + rng.NextF() * 0.4f;
                 float rr = R * (0.12f + 0.72f * (float)Math.Pow((i + 0.5f) / GameConfig.RelicCount, 1.15));
-                relicSpots.Add(new RelicAnchor { x = w.Cx + (int)(Math.Cos(a) * rr), y = w.Cy + (int)(Math.Sin(a) * rr), name = "Relic " + (i + 1) });
+                relicSpots.Add(new RelicAnchor { x = w.Cx + (int)(Math.Cos(a) * rr), y = w.Cy + (int)(Math.Sin(a) * rr), name = rr > R * 0.6f ? GameConfig.EdgeOfTheWorld : "The Deep Ice" });
             }
             for (int i = 0; i < GameConfig.RelicCount && i < relicSpots.Count; i++)
             {
@@ -363,6 +379,22 @@ namespace Thawline
                 placed.Add((bx, by));
                 w.Relics.Add(w.Idx(bx, by));
                 w.RelicNames.Add(s.name);
+            }
+            // give each spot the relic whose story belongs to that picture; any left over fill the rest in order
+            var used = new bool[GameConfig.RelicNames.Length];
+            for (int i = 0; i < w.RelicNames.Count; i++)
+            {
+                int item = Array.IndexOf(GameConfig.RelicHomes, w.RelicNames[i]);
+                if (item < 0 || used[item]) item = -1;
+                w.RelicItem.Add(item);
+                if (item >= 0) used[item] = true;
+            }
+            for (int i = 0; i < w.RelicItem.Count; i++)
+            {
+                if (w.RelicItem[i] >= 0) continue;
+                int item = Array.IndexOf(used, false);
+                w.RelicItem[i] = item >= 0 ? item : i;
+                if (item >= 0) used[item] = true;
             }
 
             // The Dawnstone: a 5x5 block somewhere in the outer-middle ring.

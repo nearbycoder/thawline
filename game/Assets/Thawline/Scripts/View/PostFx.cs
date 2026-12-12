@@ -41,8 +41,11 @@ namespace Thawline.View
             Volume.sharedProfile = profile;
         }
 
+        /// <summary>1 normally; 0 when the player turned screen flashes off.</summary>
+        public float FlashScale = 1f;
+
         public void SetBloom(bool on) { if (bloom != null) bloom.active = on; }
-        public void Flash(float amount) => flash = Mathf.Max(flash, amount);
+        public void Flash(float amount) => flash = Mathf.Max(flash, amount * FlashScale);
         public void SetHeatwave(float t) => heatTint = t;
         public void SetDawn(float t) => dawnWarm = t;
 

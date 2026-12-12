@@ -6,20 +6,15 @@ namespace Thawline.View
     /// <summary>Draws every ember as an additive orb with a short motion trail, interpolated between sim steps.</summary>
     public sealed class EmberRenderer : MonoBehaviour
     {
-        Mesh mesh;
-        Vector3[] verts = new Vector3[0];
-        Color[] cols = new Color[0];
-        Vector4[] uvs = new Vector4[0];
-        int[] idx = new int[0];
-        int capacity;
+        GlowMesh glow;
         Material mat;
-        Color[] typeCol;
+        Color32[] typeCol;
         public float Brightness = 1f;
 
         void Awake()
         {
-            mesh = new Mesh { name = "Embers", indexFormat = IndexFormat.UInt32 };
-            mesh.MarkDynamic();
+            glow = new GlowMesh("Embers", 1024);
+            var mesh = glow.Mesh;
             mat = new Material(Resources.Load<Shader>("Shaders/Glow"));
             var mf = gameObject.AddComponent<MeshFilter>();
             mf.sharedMesh = mesh;
@@ -27,23 +22,8 @@ namespace Thawline.View
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.sortingOrder = 10;
-            typeCol = new Color[Palette.Ember.Length];
+            typeCol = new Color32[Palette.Ember.Length];
             for (int i = 0; i < typeCol.Length; i++) typeCol[i] = ((Color)Palette.Ember[i]).linear;
-        }
-
-        void Ensure(int quads)
-        {
-            if (quads <= capacity) return;
-            capacity = Mathf.NextPowerOfTwo(quads + 64);
-            verts = new Vector3[capacity * 4];
-            cols = new Color[capacity * 4];
-            uvs = new Vector4[capacity * 4];
-            idx = new int[capacity * 6];
-            for (int i = 0; i < capacity; i++)
-            {
-                idx[i * 6 + 0] = i * 4 + 0; idx[i * 6 + 1] = i * 4 + 1; idx[i * 6 + 2] = i * 4 + 2;
-                idx[i * 6 + 3] = i * 4 + 0; idx[i * 6 + 4] = i * 4 + 2; idx[i * 6 + 5] = i * 4 + 3;
-            }
         }
 
         /// <param name="alpha">interpolation between last step and current</param>
@@ -51,7 +31,8 @@ namespace Thawline.View
         public void Draw(Simulation sim, float alpha, float cellsPerPixel, Rect view, float time)
         {
             int n = sim.Count;
-            Ensure(n * 2 + 8);
+            glow.Ensure(n * 2 + 8);
+            var vs = glow.Verts;
             int q = 0;
             float minSize = cellsPerPixel * 5f;
             float pad = 8f;
@@ -65,7 +46,7 @@ namespace Thawline.View
                 float y = Mathf.LerpUnclamped(e.py, (float)e.y, alpha);
                 if (x < xmin || x > xmax || y < ymin || y > ymax) continue;
                 int k = e.kind;
-                Color c = typeCol[k];
+                Color32 c = typeCol[k];
                 float size, inten, trailLen;
                 switch ((EK)k)
                 {
@@ -87,40 +68,16 @@ namespace Thawline.View
                 if (k == (int)EK.Spark || k == (int)EK.Dowser || tl > 0.5f)
                 {
                     float w = size * 0.32f;
-                    float px = -vy * w, py = vx * w;
-                    float tx = x - vx * tl, ty = y - vy * tl;
-                    int b = q * 4;
-                    verts[b + 0] = new Vector3(x + px, y + py, 0); uvs[b + 0] = new Vector4(0, 1, 1, inten * 0.75f);
-                    verts[b + 1] = new Vector3(x - px, y - py, 0); uvs[b + 1] = new Vector4(0, -1, 1, inten * 0.75f);
-                    verts[b + 2] = new Vector3(tx - px, ty - py, 0); uvs[b + 2] = new Vector4(1, -1, 1, inten * 0.75f);
-                    verts[b + 3] = new Vector3(tx + px, ty + py, 0); uvs[b + 3] = new Vector4(1, 1, 1, inten * 0.75f);
-                    cols[b] = cols[b + 1] = cols[b + 2] = cols[b + 3] = c;
-                    q++;
+                    GlowMesh.Band(vs, q++, x, y, x - vx * tl, y - vy * tl, -vy * w, vx * w, 1f, inten * 0.75f, c);
                 }
-                {
-                    float h = size;
-                    int b = q * 4;
-                    verts[b + 0] = new Vector3(x - h, y - h, 0); uvs[b + 0] = new Vector4(-1, -1, 0, inten);
-                    verts[b + 1] = new Vector3(x - h, y + h, 0); uvs[b + 1] = new Vector4(-1, 1, 0, inten);
-                    verts[b + 2] = new Vector3(x + h, y + h, 0); uvs[b + 2] = new Vector4(1, 1, 0, inten);
-                    verts[b + 3] = new Vector3(x + h, y - h, 0); uvs[b + 3] = new Vector4(1, -1, 0, inten);
-                    cols[b] = cols[b + 1] = cols[b + 2] = cols[b + 3] = c;
-                    q++;
-                }
+                GlowMesh.Square(vs, q++, x, y, size, 0f, inten, c);
             }
-            mesh.Clear(false);
-            if (q == 0) return;
-            var flags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-            mesh.SetVertices(verts, 0, q * 4, flags);
-            mesh.SetColors(cols, 0, q * 4, flags);
-            mesh.SetUVs(0, uvs, 0, q * 4, flags);
-            mesh.SetIndices(idx, 0, q * 6, MeshTopology.Triangles, 0, false);
-            mesh.bounds = new Bounds(view.center, new Vector3(view.width + 40, view.height + 40, 100));
+            glow.Upload(q);
         }
 
         void OnDestroy()
         {
-            if (mesh) Destroy(mesh);
+            if (glow != null) Destroy(glow.Mesh);
             if (mat) Destroy(mat);
         }
     }

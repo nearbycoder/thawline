@@ -1017,7 +1017,16 @@ namespace Thawline
         {
             if (FinaleActive || P.CompletedAt >= 0) return;
             long left = IceLeft;
-            if (left <= 0 || left > FinaleThreshold) return;
+            if (left <= 0)
+            {
+                // Completion fires when the last cell melts. A save can still hold a melted world that never marked
+                // itself complete (an autosave from before this was guarded against): finish it now.
+                P.CompletedAt = P.PlayTime;
+                P.Unlock("melt_all", P.PlayTime);
+                OnComplete?.Invoke();
+                return;
+            }
+            if (left > FinaleThreshold) return;
             FinaleActive = true;
             finaleCells = new List<int>((int)left);
             int bx = World.BlocksX, bs = World.BlockSize;

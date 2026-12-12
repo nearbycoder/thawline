@@ -135,12 +135,15 @@ namespace Thawline.View
         {
             Audio.ApplyVolumes(Settings.master, Settings.music, Settings.sfx);
             Post.SetBloom(Settings.bloom);
+            Post.FlashScale = Settings.flashes ? 1f : 0f;
+            Cam.ShakeScale = Settings.flashes ? 1f : 0f;
         }
 
         // ------------------------------------------------------------------
         // Title / attract mode: a tiny world played by the bot behind the menu.
         void StartAttract()
         {
+            CancelAutosave();
             State = GameState.Title;
             var w = WorldGen.Generate(512, 250f, 4242u, null, 0, null);
             var p = new Progress();
@@ -193,6 +196,7 @@ namespace Thawline.View
 
         IEnumerator LoadGame(SaveData sd)
         {
+            CancelAutosave();
             State = GameState.Loading;
             attractBot = null;
             UI.ShowLoading();
@@ -208,7 +212,7 @@ namespace Thawline.View
 
             World w = null;
             float lastYield = Time.realtimeSinceStartup;
-            foreach (float p in WorldGen.Steps(size, radius, Seed, mural, muralSize, Anchors, r => w = r))
+            foreach (float p in WorldGen.Steps(size, radius, Seed, mural, muralSize, Anchors, r => w = r, finish: sd == null))
             {
                 LoadProgress = 0.05f + p * 0.8f;
                 if (Time.realtimeSinceStartup - lastYield > 0.05f) { lastYield = Time.realtimeSinceStartup; yield return null; }
@@ -230,10 +234,19 @@ namespace Thawline.View
             {
                 WorldR.UploadDirty(4096);
                 LoadProgress = 0.88f + 0.12f * (1f - WorldR.PendingChunks / (float)(w.ChunksX * w.ChunksY));
+                // At most two batches a frame: the renderer has three staging atlases, and refilling one in the frame
+                // that already used it overwrites data the GPU has not copied yet (most of the world loads black).
                 if (guard % 2 == 0) yield return null;
             }
             Cam.SetWorld(new Vector2(w.Cx, w.Cy), w.Radius);
-            Cam.Jump(new Vector2(w.Cx + 0.5f, w.Cy + 0.5f), sd == null ? 22f : 48f);
+            if (sd == null) Cam.Jump(new Vector2(w.Cx + 0.5f, w.Cy + 0.5f), 22f);
+            else if (sd.ViewZoom > 0f && w.InBounds((int)sd.ViewX, (int)sd.ViewY)) Cam.Jump(new Vector2(sd.ViewX, sd.ViewY), sd.ViewZoom);
+            else
+            {
+                // older saves don't say where the camera was: show everything melted so far
+                float thawed = Mathf.Sqrt(w.Destroyed / Mathf.PI);
+                Cam.Jump(new Vector2(w.Cx + 0.5f, w.Cy + 0.5f), Mathf.Max(48f, thawed * 1.15f));
+            }
             Selected = 0;
             acc = 0;
             saveT = 0;
@@ -322,31 +335,88 @@ namespace Thawline.View
         }
 
         // ------------------------------------------------------------------
+        /// <summary>Save everything now (quitting, pausing, leaving to the title).</summary>
         public void Save()
         {
+            CancelAutosave();
             if (State != GameState.Playing || Sim == null) return;
+            try { WriteSave(SaveSystem.Serialize(Seed, Sim, Cam.Pos.x, Cam.Pos.y, Cam.TargetZoom)); }
+            catch (Exception e) { Debug.LogWarning("Save failed: " + e.Message); }
+        }
+
+        // The autosave reads the world a slice at a time, a millisecond or so per frame, so it never stalls the game.
+        SaveWriter autosave;
+        Simulation autosaveSim;
+        readonly SaveBuffers autosaveBuffers = new SaveBuffers();
+        readonly System.Diagnostics.Stopwatch autosaveClock = new System.Diagnostics.Stopwatch();
+        /// <summary>Milliseconds the last autosave spent per frame at most, and in all (for the benchmark).</summary>
+        public float AutosaveWorstMs { get; private set; }
+        public float AutosaveTotalMs { get; private set; }
+        public int AutosaveFrames { get; private set; }
+
+        // also lets go of the simulation, so a world left behind (quit to title) can be freed
+        void CancelAutosave() { autosave = null; autosaveSim = null; }
+
+        void BeginAutosave()
+        {
+            if (State != GameState.Playing || Sim == null) return;
+            autosave = new SaveWriter(Seed, Sim, Cam.Pos.x, Cam.Pos.y, Cam.TargetZoom, autosaveBuffers);
+            autosaveSim = Sim;
+            AutosaveWorstMs = AutosaveTotalMs = 0;
+            AutosaveFrames = 0;
+        }
+
+        void StepAutosave()
+        {
+            if (autosave == null) return;
+            if (Sim != autosaveSim || State != GameState.Playing) { CancelAutosave(); return; }
+            autosaveClock.Restart();
             try
             {
-                byte[] data = SaveSystem.Serialize(Seed, Sim);
-                string tmp = SavePath + ".tmp";
-                File.WriteAllBytes(tmp, data);
-                if (File.Exists(SavePath)) File.Delete(SavePath);
-                File.Move(tmp, SavePath);
-                ThawlineSyncFs();
+                if (autosave.Done)
+                {
+                    // the file is written in the frame after the last slice, so the two costs don't add up
+                    if (autosave.Stale) BeginAutosave(); // something was found while the world was read: start over
+                    else { WriteSave(autosave.Bytes); CancelAutosave(); }
+                }
+                else
+                {
+                    while (!autosave.Step(2) && autosaveClock.Elapsed.TotalMilliseconds < 1.0) { }
+                }
             }
-            catch (Exception e) { Debug.LogWarning("Save failed: " + e.Message); }
+            catch (Exception e) { Debug.LogWarning("Save failed: " + e.Message); CancelAutosave(); }
+            float ms = (float)autosaveClock.Elapsed.TotalMilliseconds;
+            AutosaveWorstMs = Mathf.Max(AutosaveWorstMs, ms);
+            AutosaveTotalMs += ms;
+            AutosaveFrames++;
+        }
+
+        static void WriteSave(byte[] data) => WriteSave(new ArraySegment<byte>(data));
+
+        static void WriteSave(ArraySegment<byte> data)
+        {
+            string tmp = SavePath + ".tmp";
+            using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096))
+                f.Write(data.Array, data.Offset, data.Count);
+            if (File.Exists(SavePath)) File.Delete(SavePath);
+            File.Move(tmp, SavePath);
+            ThawlineSyncFs();
         }
 
         void OnApplicationPause(bool pause) { if (pause) Save(); }
         void OnApplicationQuit() { Save(); }
-        void OnApplicationFocus(bool focus) { if (!focus && Application.isMobilePlatform) Save(); }
+        // Losing focus is the last dependable moment to save: a closed browser tab never gets OnApplicationQuit, and
+        // phones may kill a backgrounded app. A full save takes a few milliseconds, so do it on every platform.
+        void OnApplicationFocus(bool focus) { if (!focus) Save(); }
 
         // ------------------------------------------------------------------
         void Update()
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             time += dt;
+            long pt = Prof.Now();
             var it = Input.Read(dt);
+            Prof.Add(Prof.Input, ref pt);
             if (it.fullscreen) ToggleFullscreen();
             if (it.screenshot) TakeScreenshot();
 
@@ -371,6 +441,7 @@ namespace Thawline.View
                 else if (it.relics && UI.PanelId == "relics") UI.CloseAll();
             }
 
+            Prof.Add(Prof.Camera, ref pt);
             // camera
             if (State != GameState.Loading)
             {
@@ -386,15 +457,21 @@ namespace Thawline.View
                 Cam.Tick(dt);
             }
 
+            Prof.Add(Prof.Camera, ref pt);
             if (State == GameState.Playing)
             {
                 if (!modal) HandleWorldInput(it, dt);
                 else if (aiming) aiming = false;
+                Prof.Add(Prof.Input, ref pt);
                 StepSim(dt, !Paused && !UI.SimPaused);
+                pt = Prof.Now();
                 if (it.debugSpeed && Debug.isDebugBuild) SpeedMult = SpeedMult >= 16f ? 1f : SpeedMult * 4f;
                 saveT += dt;
-                if (saveT > 45f) { saveT = 0; Save(); }
+                if (saveT > 45f) { saveT = 0; BeginAutosave(); }
+                StepAutosave();
+                Prof.Add(Prof.Save, ref pt);
                 UpdateMusic(false);
+                Prof.Add(Prof.Music, ref pt);
             }
             else if (State == GameState.Title && Sim != null)
             {
@@ -404,8 +481,12 @@ namespace Thawline.View
             }
             if (State != GameState.Title) Cam.Follow = false;
 
+            Prof.Add(Prof.Camera, ref pt);
             Render(dt);
+            pt = Prof.Now();
             UI.Tick(dt, it);
+            Prof.Add(Prof.Ui, ref pt);
+            Prof.Frames++;
 
             if (screenshotFrames > 0 && --screenshotFrames == 0 && screenshotPath != null)
             {
@@ -417,6 +498,7 @@ namespace Thawline.View
         void StepSim(float dt, bool running)
         {
             if (Sim == null) return;
+            long pt = Prof.Now();
             if (running)
             {
                 acc += dt * SpeedMult;
@@ -425,8 +507,10 @@ namespace Thawline.View
                 while (acc >= GameConfig.Dt && steps < maxSteps)
                 {
                     Sim.Step(GameConfig.Dt);
+                    Prof.Add(Prof.Sim, ref pt);
                     attractBot?.AfterStep(GameConfig.Dt);
                     playBot?.AfterStep(GameConfig.Dt);
+                    Prof.Add(Prof.Bot, ref pt);
                     acc -= GameConfig.Dt;
                     steps++;
                 }
@@ -437,25 +521,32 @@ namespace Thawline.View
             if (State == GameState.Playing) Audio.Consume(Sim.Events, view, time);
             UI.Consume(Sim.Events);
             Sim.Events.Clear();
+            Prof.Add(Prof.Events, ref pt);
             attractBot?.EventsCleared();
             playBot?.EventsCleared();
+            Prof.Add(Prof.Bot, ref pt);
         }
 
         void Render(float dt)
         {
             if (Sim == null || State == GameState.Loading) return;
             int budget = LowEnd ? 96 : 256;
+            long pt = Prof.Now();
             WorldR.UploadDirty(budget);
+            Prof.Add(Prof.Upload, ref pt);
             float dawn = P.DawnFound ? Mathf.Clamp01((float)(P.PlayTime - P.DawnFoundAt) / 6f) : 0f;
             WorldR.SetParams(time, dawn * 0.85f, 0f, 1f);
             float alpha = Mathf.Clamp01(acc / GameConfig.Dt);
             var view = Cam.ViewRect;
             EmberR.Draw(Sim, alpha, Cam.CellsPerPixel, view, time);
+            Prof.Add(Prof.Embers, ref pt);
             Fx.Tick(dt);
             DrawAim();
             Fx.Draw(view);
+            Prof.Particles(Fx.Count, Fx.Drawn);
             Post.SetHeatwave(Sim.HeatwaveLeft > 0 ? Mathf.Clamp01(Sim.HeatwaveLeft / 2f) : 0f);
             Post.SetDawn(dawn);
+            Prof.Add(Prof.Fx, ref pt);
         }
 
         // ------------------------------------------------------------------
@@ -553,6 +644,8 @@ namespace Thawline.View
                 if (Time.unscaledTime - lastFailToast > 1.2f)
                 {
                     lastFailToast = Time.unscaledTime;
+                    if (kind < GameConfig.EmberTypes && fail == "Not enough drops")
+                        fail = $"{GameConfig.Embers[kind].name} costs {Fmt.N(P.Price(kind))} drops. You have {Fmt.N(P.Drops)}.";
                     UI.Toast(fail, UIRoot.Warn);
                     Audio.UI("error");
                 }

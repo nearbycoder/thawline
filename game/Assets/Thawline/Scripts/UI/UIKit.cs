@@ -250,6 +250,8 @@ namespace Thawline.UI
             if (a < 1e6) return Math.Floor(v).ToString("N0");
             int i = 0;
             while (a >= 1000 && i < suffix.Length - 1) { a /= 1000; v /= 1000; i++; }
+            // 999.7M would print as "1000M": show it as 1B instead
+            if (a >= 999.5 && i < suffix.Length - 1) { a /= 1000; v /= 1000; i++; }
             return (a >= 100 ? v.ToString("0") : a >= 10 ? v.ToString("0.#") : v.ToString("0.##")) + suffix[i];
         }
 
@@ -260,10 +262,12 @@ namespace Thawline.UI
             return t >= 3600 ? $"{t / 3600}:{t / 60 % 60:00}:{t % 60:00}" : $"{t / 60}:{t % 60:00}";
         }
 
+        /// <summary>Rounds down, so it never claims 100% while any ice is left.</summary>
         public static string Pct(double f)
         {
             double p = f * 100;
-            return p < 10 ? p.ToString("0.00") + "%" : p < 100 ? p.ToString("0.0") + "%" : "100%";
+            if (p >= 100) return "100%";
+            return p < 10 ? (Math.Floor(p * 100) / 100).ToString("0.00") + "%" : (Math.Floor(p * 10) / 10).ToString("0.0") + "%";
         }
     }
 

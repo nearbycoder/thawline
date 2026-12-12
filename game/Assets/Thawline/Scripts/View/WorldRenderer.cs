@@ -12,15 +12,19 @@ namespace Thawline.View
     {
         World world;
         RenderTexture rt;
-        // A small ring of staging atlases + meshes: several batches can be uploaded in one frame
-        // (loading) without overwriting data the GPU has not consumed yet.
-        const int Ring = 3;
-        readonly Texture2D[] atlases = new Texture2D[Ring];
+        // A small ring of staging atlases + meshes: up to two batches can be uploaded in one frame (loading) without
+        // overwriting data the GPU has not consumed yet. More than that in one frame reuses an atlas the GPU has not
+        // copied from yet, and those chunks come out wrong. Each ring slot has three atlas heights
+        // (1, a quarter and all of the rows) because Apply sends the whole texture: a frame that changed a dozen
+        // chunks uploads a 1-row strip, not the full atlas.
+        const int Ring = 3, Sizes = 3;
+        readonly Texture2D[] atlases = new Texture2D[Ring * Sizes];
+        readonly Material[] copyMats = new Material[Ring * Sizes];
+        readonly int[] atlasRows = new int[Sizes];
         readonly Mesh[] meshes = new Mesh[Ring];
-        readonly Material[] copyMats = new Material[Ring];
         int ringIndex;
         int atlasSize, perRow, maxPerBatch;
-        int[] chunkBuf;
+        int[] chunkBuf, rectBuf;
         Vector3[] cv;
         Vector2[] cuv;
         int[] ci;
@@ -60,18 +64,24 @@ namespace Thawline.View
             perRow = atlasSize / World.ChunkSize;
             maxPerBatch = perRow * perRow;
             var shader = Resources.Load<Shader>("Shaders/Copy");
+            atlasRows[0] = 1; atlasRows[1] = Mathf.Max(2, perRow / 4); atlasRows[2] = perRow;
             for (int r = 0; r < Ring; r++)
             {
-                atlases[r] = new Texture2D(atlasSize, atlasSize, fmt == RenderTextureFormat.RG16 ? TextureFormat.RG16 : TextureFormat.RGBA32, false, true)
+                for (int z = 0; z < Sizes; z++)
                 {
-                    name = "WorldStaging" + r, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
-                };
+                    var tex = new Texture2D(atlasSize, atlasRows[z] * World.ChunkSize, fmt == RenderTextureFormat.RG16 ? TextureFormat.RG16 : TextureFormat.RGBA32, false, true)
+                    {
+                        name = "WorldStaging" + r + "_" + atlasRows[z], filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
+                    };
+                    atlases[r * Sizes + z] = tex;
+                    copyMats[r * Sizes + z] = new Material(shader) { mainTexture = tex };
+                }
                 meshes[r] = new Mesh { name = "ChunkCopy" + r, indexFormat = IndexFormat.UInt32 };
                 meshes[r].MarkDynamic();
-                copyMats[r] = new Material(shader) { mainTexture = atlases[r] };
             }
             ringIndex = 0;
             chunkBuf = new int[maxPerBatch];
+            rectBuf = new int[maxPerBatch];
             cv = new Vector3[maxPerBatch * 4];
             cuv = new Vector2[maxPerBatch * 4];
             ci = new int[maxPerBatch * 6];
@@ -140,11 +150,13 @@ namespace Thawline.View
         public int UploadDirty(int budget)
         {
             if (world == null || world.DirtyCount == 0) return 0;
-            int n = world.PopDirty(chunkBuf, Mathf.Min(budget, maxPerBatch));
+            int n = world.PopDirty(chunkBuf, rectBuf, Mathf.Min(budget, maxPerBatch));
             if (n == 0) return 0;
-            var atlas = atlases[ringIndex];
+            int rows = (n + perRow - 1) / perRow, z = 0;
+            while (atlasRows[z] < rows) z++;
+            var atlas = atlases[ringIndex * Sizes + z];
+            var copyMat = copyMats[ringIndex * Sizes + z];
             var copyMesh = meshes[ringIndex];
-            var copyMat = copyMats[ringIndex];
             ringIndex = (ringIndex + 1) % Ring;
             var data = atlas.GetPixelData<byte>(0);
             int bpp = atlas.format == TextureFormat.RG16 ? 2 : 4;
@@ -152,14 +164,16 @@ namespace Thawline.View
             atlas.Apply(false, false);
 
             int cs = World.ChunkSize;
-            float inv = 1f / atlasSize;
+            float inv = 1f / atlasSize, invH = 1f / atlas.height;
             for (int i = 0; i < n; i++)
             {
-                int c = chunkBuf[i];
+                // copy only the changed rectangle of the chunk (FillAtlas wrote just that part of its slot)
+                int c = chunkBuf[i], r = rectBuf[i];
+                int rx0 = r & 255, rx1 = ((r >> 8) & 255) + 1, ry0 = (r >> 16) & 255, ry1 = ((r >> 24) & 255) + 1;
                 int cx = c % world.ChunksX, cy = c / world.ChunksX;
-                float x0 = cx * cs, y0 = cy * cs, x1 = x0 + cs, y1 = y0 + cs;
+                float x0 = cx * cs + rx0, y0 = cy * cs + ry0, x1 = cx * cs + rx1, y1 = cy * cs + ry1;
                 int ax = (i % perRow) * cs, ay = (i / perRow) * cs;
-                float u0 = ax * inv, v0 = ay * inv, u1 = (ax + cs) * inv, v1 = (ay + cs) * inv;
+                float u0 = (ax + rx0) * inv, v0 = (ay + ry0) * invH, u1 = (ax + rx1) * inv, v1 = (ay + ry1) * invH;
                 int b = i * 4;
                 cv[b + 0] = new Vector3(x0, y0, 0); cuv[b + 0] = new Vector2(u0, v0);
                 cv[b + 1] = new Vector3(x0, y1, 0); cuv[b + 1] = new Vector2(u0, v1);
@@ -179,40 +193,50 @@ namespace Thawline.View
             return n;
         }
 
+        // One chunk row at a time: encode into a managed buffer through the lookup tables, then copy the row into
+        // the staging texture in one go (much cheaper than writing the NativeArray a byte at a time).
+        byte[] rowBuf;
+
         void FillAtlas(NativeArray<byte> data, int n, int bpp)
         {
             var K = world.K;
             var Hp = world.Hp;
+            var codeLut = World.CodeLut;
+            var hpLut = World.HpLut;
             int W = world.W, H = world.H;
             int cs = World.ChunkSize;
             int stride = atlasSize * bpp;
+            int rowBytes = cs * bpp;
+            if (rowBuf == null || rowBuf.Length != rowBytes) rowBuf = new byte[rowBytes];
+            var buf = rowBuf;
             for (int i = 0; i < n; i++)
             {
-                int c = chunkBuf[i];
+                int c = chunkBuf[i], r = rectBuf[i];
+                int rx0 = r & 255, rx1 = ((r >> 8) & 255) + 1, ry0 = (r >> 16) & 255, ry1 = ((r >> 24) & 255) + 1;
                 int cx = c % world.ChunksX, cy = c / world.ChunksX;
                 int ax = (i % perRow) * cs, ay = (i / perRow) * cs;
-                for (int y = 0; y < cs; y++)
+                int x0 = cx * cs, inside = Mathf.Clamp(W - x0, rx0, rx1);
+                int bytes = (rx1 - rx0) * bpp;
+                for (int y = ry0; y < ry1; y++)
                 {
                     int wy = cy * cs + y;
-                    int o = (ay + y) * stride + ax * bpp;
+                    int o = (ay + y) * stride + (ax + rx0) * bpp;
                     if (wy >= H)
                     {
-                        for (int x = 0; x < cs * bpp; x++) data[o + x] = 0;
+                        System.Array.Clear(buf, 0, bytes);
+                        NativeArray<byte>.Copy(buf, 0, data, o, bytes);
                         continue;
                     }
-                    int row = wy * W;
-                    for (int x = 0; x < cs; x++, o += bpp)
+                    int idx = wy * W + x0 + rx0;
+                    int b = 0;
+                    for (int x = rx0; x < inside; x++, idx++, b += bpp)
                     {
-                        int wx = cx * cs + x;
-                        if (wx >= W) { data[o] = Disp.Void; data[o + 1] = 255; continue; }
-                        int idx = row + wx;
                         byte k = K[idx];
-                        byte code, hpf;
-                        if (k == 0) { code = Disp.Water; hpf = 255; }
-                        else world.Encode(idx, out code, out hpf);
-                        data[o] = code;
-                        data[o + 1] = hpf;
+                        buf[b] = codeLut[k];
+                        buf[b + 1] = hpLut[((k & Cell.KindMask) << 8) | Hp[idx]];
                     }
+                    for (int x = inside; x < rx1; x++, b += bpp) { buf[b] = Disp.Void; buf[b + 1] = 255; }
+                    NativeArray<byte>.Copy(buf, 0, data, o, bytes);
                 }
             }
         }
@@ -220,12 +244,16 @@ namespace Thawline.View
         void Release()
         {
             if (rt) { rt.Release(); Destroy(rt); }
-            for (int r = 0; r < Ring; r++)
+            for (int r = 0; r < atlases.Length; r++)
             {
                 if (atlases[r]) Destroy(atlases[r]);
-                if (meshes[r]) Destroy(meshes[r]);
                 if (copyMats[r]) Destroy(copyMats[r]);
-                atlases[r] = null; meshes[r] = null; copyMats[r] = null;
+                atlases[r] = null; copyMats[r] = null;
+            }
+            for (int r = 0; r < Ring; r++)
+            {
+                if (meshes[r]) Destroy(meshes[r]);
+                meshes[r] = null;
             }
             if (worldMat) Destroy(worldMat);
             cmd?.Release();

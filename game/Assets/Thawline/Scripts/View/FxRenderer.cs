@@ -9,18 +9,14 @@ namespace Thawline.View
         struct P
         {
             public float x, y, vx, vy, x2, y2, life, max, size, inten, grow, drag;
+            public Color32 c;
             public byte shape;
-            public Color c;
         }
 
         P[] ps = new P[12000];
         int n;
-        Mesh mesh;
+        GlowMesh glow;
         Material mat;
-        Vector3[] verts;
-        Color[] cols;
-        Vector4[] uvs;
-        int[] idx;
         Color[] tierCol, emberCol;
         Color shardCol, crystalCol, relicCol, dawnCol, zapCol;
         readonly System.Random rnd = new System.Random(7);
@@ -31,18 +27,8 @@ namespace Thawline.View
 
         void Awake()
         {
-            int cap = ps.Length;
-            verts = new Vector3[cap * 4];
-            cols = new Color[cap * 4];
-            uvs = new Vector4[cap * 4];
-            idx = new int[cap * 6];
-            for (int i = 0; i < cap; i++)
-            {
-                idx[i * 6 + 0] = i * 4 + 0; idx[i * 6 + 1] = i * 4 + 1; idx[i * 6 + 2] = i * 4 + 2;
-                idx[i * 6 + 3] = i * 4 + 0; idx[i * 6 + 4] = i * 4 + 2; idx[i * 6 + 5] = i * 4 + 3;
-            }
-            mesh = new Mesh { name = "Fx", indexFormat = IndexFormat.UInt32 };
-            mesh.MarkDynamic();
+            glow = new GlowMesh("Fx", ps.Length);
+            var mesh = glow.Mesh;
             mat = new Material(Resources.Load<Shader>("Shaders/Glow"));
             gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = gameObject.AddComponent<MeshRenderer>();
@@ -154,11 +140,21 @@ namespace Thawline.View
                             int cnt = zoomedOut ? 1 : 2;
                             for (int k = 0; k < cnt; k++)
                             {
+                                float size = 0.22f + R() * 0.14f;
+                                // Zoomed out, a debris square is narrower than a pixel and lights one only when it
+                                // covers the pixel's centre, a chance equal to its area in pixels. Drawing that
+                                // fraction of them as one-pixel squares looks the same for a fraction of the work.
+                                float px = 2f * size / Mathf.Max(1e-4f, cellsPerPixel);
+                                if (px < 1f)
+                                {
+                                    if (R() > px * px) continue;
+                                    size = cellsPerPixel * 0.5f;
+                                }
                                 float a = R() * 6.2831853f, s = 2f + R() * 5f;
                                 Add(new P
                                 {
                                     x = e.x + RS() * 0.3f, y = e.y + RS() * 0.3f, vx = Mathf.Cos(a) * s, vy = Mathf.Sin(a) * s,
-                                    life = 0.32f + R() * 0.3f, max = 0.6f, size = 0.22f + R() * 0.14f, inten = 1.25f, drag = 4f, shape = Square, c = c,
+                                    life = 0.32f + R() * 0.3f, max = 0.6f, size = size, inten = 1.25f, drag = 4f, shape = Square, c = c,
                                 });
                             }
                         }
@@ -231,6 +227,7 @@ namespace Thawline.View
 
         public void Tick(float dt)
         {
+            float lastDrag = 0f, lastD = 1f;
             for (int i = n - 1; i >= 0; i--)
             {
                 ref var p = ref ps[i];
@@ -238,8 +235,9 @@ namespace Thawline.View
                 if (p.life <= 0) { ps[i] = ps[--n]; continue; }
                 if (p.drag > 0)
                 {
-                    float d = Mathf.Exp(-p.drag * dt);
-                    p.vx *= d; p.vy *= d;
+                    // nearly every live particle is debris with the same drag, so one exp serves most of them
+                    if (p.drag != lastDrag) { lastDrag = p.drag; lastD = Mathf.Exp(-p.drag * dt); }
+                    p.vx *= lastD; p.vy *= lastD;
                 }
                 p.x += p.vx * dt; p.y += p.vy * dt;
             }
@@ -248,49 +246,40 @@ namespace Thawline.View
         public void Draw(Rect view)
         {
             int q = 0;
+            float x0 = view.xMin, x1 = view.xMax, y0 = view.yMin, y1 = view.yMax;
+            var vs = glow.Verts;
             for (int i = 0; i < n; i++)
             {
                 ref var p = ref ps[i];
-                float t = 1f - p.life / p.max; // 0 -> 1 over lifetime
-                float fade = p.life / p.max;
+                float fade = p.life / p.max; // 1 -> 0 over lifetime
                 float inten = p.inten * fade;
-                int b = q * 4;
                 if (p.shape == Line)
                 {
+                    float w = p.size;
+                    if (Mathf.Max(p.x, p.x2) + w < x0 || Mathf.Min(p.x, p.x2) - w > x1 || Mathf.Max(p.y, p.y2) + w < y0 || Mathf.Min(p.y, p.y2) - w > y1) continue;
                     float dx = p.x2 - p.x, dy = p.y2 - p.y;
                     float len = Mathf.Sqrt(dx * dx + dy * dy) + 1e-4f;
-                    float nx = -dy / len * p.size, ny = dx / len * p.size;
-                    verts[b + 0] = new Vector3(p.x + nx, p.y + ny, 0); uvs[b + 0] = new Vector4(0, 1, 4, inten);
-                    verts[b + 1] = new Vector3(p.x - nx, p.y - ny, 0); uvs[b + 1] = new Vector4(0, -1, 4, inten);
-                    verts[b + 2] = new Vector3(p.x2 - nx, p.y2 - ny, 0); uvs[b + 2] = new Vector4(1, -1, 4, inten);
-                    verts[b + 3] = new Vector3(p.x2 + nx, p.y2 + ny, 0); uvs[b + 3] = new Vector4(1, 1, 4, inten);
+                    GlowMesh.Band(vs, q, p.x, p.y, p.x2, p.y2, -dy / len * w, dx / len * w, 4f, inten, p.c);
                 }
                 else
                 {
-                    float s = p.size * (1f + p.grow * t);
-                    if (p.shape == Ring) inten = p.inten * fade * fade;
-                    float sh = p.shape;
-                    verts[b + 0] = new Vector3(p.x - s, p.y - s, 0); uvs[b + 0] = new Vector4(-1, -1, sh, inten);
-                    verts[b + 1] = new Vector3(p.x - s, p.y + s, 0); uvs[b + 1] = new Vector4(-1, 1, sh, inten);
-                    verts[b + 2] = new Vector3(p.x + s, p.y + s, 0); uvs[b + 2] = new Vector4(1, 1, sh, inten);
-                    verts[b + 3] = new Vector3(p.x + s, p.y - s, 0); uvs[b + 3] = new Vector4(1, -1, sh, inten);
+                    float s = p.size * (1f + p.grow * (1f - fade));
+                    if (p.x + s < x0 || p.x - s > x1 || p.y + s < y0 || p.y - s > y1) continue;
+                    if (p.shape == Ring) inten *= fade;
+                    GlowMesh.Square(vs, q, p.x, p.y, s, p.shape, inten, p.c);
                 }
-                cols[b] = cols[b + 1] = cols[b + 2] = cols[b + 3] = p.c;
                 q++;
             }
-            mesh.Clear(false);
-            if (q == 0) return;
-            var flags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-            mesh.SetVertices(verts, 0, q * 4, flags);
-            mesh.SetColors(cols, 0, q * 4, flags);
-            mesh.SetUVs(0, uvs, 0, q * 4, flags);
-            mesh.SetIndices(idx, 0, q * 6, MeshTopology.Triangles, 0, false);
-            mesh.bounds = new Bounds(new Vector3(view.center.x, view.center.y, 0), new Vector3(100000, 100000, 100));
+            Drawn = q;
+            glow.Upload(q);
         }
+
+        /// <summary>Particles drawn last frame (the rest were off screen).</summary>
+        public int Drawn { get; private set; }
 
         void OnDestroy()
         {
-            if (mesh) Destroy(mesh);
+            if (glow != null) Destroy(glow.Mesh);
             if (mat) Destroy(mat);
         }
     }
